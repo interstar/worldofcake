@@ -9,8 +9,8 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $repoRoot = $PSScriptRoot
-$env:WOC_NATIVE_INCLUDE = Join-Path $repoRoot 'bridge\native'
-$projectFile = Join-Path $repoRoot "derivatives\openfl\project-$App.xml"
+$env:WOC_NATIVE_INCLUDE = Join-Path $repoRoot 'core\native'
+$projectFile = Join-Path $repoRoot "apps\$App\openfl\project.xml"
 if (-not (Test-Path -LiteralPath $projectFile)) {
     throw "No standalone OpenFL preview has been migrated for '$App'."
 }
@@ -25,7 +25,7 @@ Write-Host "build standalone OpenFL preview: $App"
 if ($LASTEXITCODE -ne 0 -or $BuildOnly) { exit $LASTEXITCODE }
 
 $exeName = ([xml](Get-Content -LiteralPath $projectFile)).project.app.file
-$binDir = Join-Path $repoRoot 'derivatives\openfl\Export\windows\bin'
+$binDir = Join-Path $repoRoot "apps\$App\openfl\Export\windows\bin"
 $exe = Join-Path $binDir "$exeName.exe"
 Write-Host "run $exe"
 & $exe

@@ -11,7 +11,9 @@ if [[ ! -d "$GOLDENPOND_SRC" ]]; then
 fi
 
 haxe --interp \
-    -cp "$ROOT/Source" \
+    -cp "$ROOT/core/haxe" \
+    -cp "$ROOT/apps/goldenpond/haxe" \
+    -cp "$ROOT/apps/goldenpond/test/haxe" \
     -cp "$ROOT/generated/openfl/haxe" \
     -cp "$GOLDENPOND_SRC" \
     --main test.TestGoldenpondScoreCompiler

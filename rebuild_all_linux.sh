@@ -52,7 +52,7 @@ for lib in hxcpp:4.3.2 lime:8.1.3 openfl:9.3.4; do
 done
 
 step "Clean generated and build outputs"
-rm -rf build generated derivatives/openfl/Export website/site
+rm -rf build generated apps/*/openfl/Export website/site
 
 step "Generate every app for every target"
 "$ROOT/generate.sh" all all
@@ -62,22 +62,22 @@ step "Verify generated outputs and Rack sources"
 
 step "Run native C++ unit tests"
 mkdir -p build/tests
-for test in bridge/native/tests/*_test.cpp; do
+for test in core/test/native/*_test.cpp; do
     name="$(basename "$test" .cpp)"
     echo "--- $name ---"
-    g++ -std=c++17 -I bridge/native -I generated/rack/native "$test" -o "build/tests/$name"
+    g++ -std=c++17 -I core/native -I generated/rack/native "$test" -o "build/tests/$name"
     "build/tests/$name"
 done
 
 step "Run Haxe headless tests (interpreter)"
-for suite in hxml/tests/*.hxml; do
+for suite in core/test/*.hxml apps/*/test/*.hxml; do
     grep -q '^[[:space:]]*--interp' "$suite" || continue
     echo "--- $(basename "$suite") ---"
     haxe "$suite"
 done
 
 step "Run Haxe headless tests (native)"
-for suite in hxml/tests/*.hxml; do
+for suite in core/test/*.hxml apps/*/test/*.hxml; do
     out="$(hxml_value "$suite" -cpp)"
     [[ -n "$out" ]] || continue
     echo "--- $(basename "$suite") ---"
@@ -90,16 +90,16 @@ done
 step "Build OpenFL Neko apps"
 for app in "${APPS[@]}"; do
     echo "--- $app ---"
-    haxelib run lime build "derivatives/openfl/project-$app.xml" neko
+    haxelib run lime build "apps/$app/openfl/project.xml" neko
 done
 
 step "Build web previews"
 python3 "$ROOT/website/make.py"
 
 step "Clean Rack artifacts"
-"$ROOT/derivatives/vcvrack/build_all.sh" clean
+"$ROOT/core/rack/build_all.sh" clean
 
 step "Build, package, and install Rack modules"
-"$ROOT/derivatives/vcvrack/install_linux_local.sh"
+"$ROOT/core/rack/install_linux_local.sh"
 
 step "Complete"

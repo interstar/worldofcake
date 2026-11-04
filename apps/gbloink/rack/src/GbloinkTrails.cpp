@@ -8,7 +8,7 @@
 namespace {
 using Clock = std::chrono::steady_clock;
 const char* decayFunction =
-#include "../../../../Source/worldofcake/visuals/TrailDecay.glsl.inc"
+#include "../../../../core/haxe/worldofcake/visuals/TrailDecay.glsl.inc"
 ;
 
 // Rack's GL2 widget uses a compatibility context. No VBO/VAO bindings are changed.

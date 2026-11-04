@@ -8,8 +8,8 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $rackRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
-$derivativesRoot = Split-Path -Parent $rackRoot
-$moduleRoot = Join-Path $rackRoot $Module
+$repoRoot = Split-Path -Parent (Split-Path -Parent $rackRoot)
+$moduleRoot = Join-Path $repoRoot "apps\$Module\rack"
 # MSYS2 MinGW64 supplies make and g++; set MSYS2_ROOT if it is not installed at C:\msys64.
 $msysRoot = if ($env:MSYS2_ROOT) { $env:MSYS2_ROOT } else { 'C:\msys64' }
 $msysShell = Join-Path $msysRoot 'msys2_shell.cmd'
@@ -23,10 +23,10 @@ $haxeRoot = Split-Path -Parent $haxeExe
 $hxcppRoot = (haxelib libpath hxcpp).Trim()
 if (!$hxcppRoot) { throw 'haxelib could not resolve hxcpp' }
 
-# The Rack SDK matching the installed Rack host, fetched once into derivatives\ (gitignored).
+# The Rack SDK matching the installed Rack host, fetched once into cache\ (gitignored).
 $sdkVersion = '2.6.4'
 $sdkSha256 = 'aa57b3d225c11b213faa2f0ce405971876473588ca4eb7de65e41e996e715aad'
-$sdkDir = Join-Path $derivativesRoot "Rack-SDK-$sdkVersion-win-x64"
+$sdkDir = Join-Path $repoRoot "cache\Rack-SDK-$sdkVersion-win-x64"
 $sdkRoot = Join-Path $sdkDir 'Rack-SDK'
 if (!(Test-Path -LiteralPath $sdkRoot)) {
     $sdkZip = "$sdkDir.zip"
@@ -52,7 +52,6 @@ try {
     $sdkMsys = (& $cygpath -u $sdkRoot).Trim()
     $rackUserRoot = Join-Path $env:LOCALAPPDATA 'Rack2'
     $rackUserMsys = (& $cygpath -u $rackUserRoot).Trim()
-    $repoRoot = Split-Path -Parent $derivativesRoot
     $artifactRoot = Join-Path $repoRoot "build\vcvrack\$Module\windows"
     $msysTempRoot = Join-Path $artifactRoot 'msys-tmp'
     New-Item -ItemType Directory -Path $msysTempRoot -Force | Out-Null

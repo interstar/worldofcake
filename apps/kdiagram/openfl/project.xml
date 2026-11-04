@@ -5,8 +5,9 @@
 	<app main="kdiagram.KDiagramMain" path="Export" file="KDiagram" />
 	<window width="856" height="640" resizable="true" background="0xF1EFEA" />
 	
-	<source path="../../Source" />
-	<source path="../../generated/openfl/haxe" />
+	<source path="../../../core/haxe" />
+	<source path="../../../apps/kdiagram/haxe" />
+	<source path="../../../generated/openfl/haxe" />
 	
 	<haxelib name="openfl" />
 	

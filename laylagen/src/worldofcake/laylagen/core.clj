@@ -799,7 +799,7 @@
   [config target]
   (when (hxcpp-targets target)
     (let [application (:application config)
-          classpaths (concat ["bridge/haxe" "Source" (str "generated/" target "/haxe")]
+          classpaths (concat ["core/haxe" (str "apps/" (:id application) "/haxe") (str "generated/" target "/haxe")]
                              (:haxe-classpaths application))]
       {(str (:id application) ".hxml")
        (str "# Generated from the app's metadata by the WorldOfCake generator; do not edit.\n"

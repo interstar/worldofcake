@@ -7,4 +7,4 @@ WOC_MODULE := zewp
 WOC_RUNNER_CPP := ZewpControlRunner.cpp
 DISTRIBUTABLES += generated
 
-include ../common/plugin.mk
+include ../../../core/rack/common/plugin.mk

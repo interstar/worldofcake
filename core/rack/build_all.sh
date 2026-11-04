@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build every VCV Rack module under derivatives/vcvrack/ (Linux).
+# Build every VCV Rack module under apps/<app>/rack/ (Linux).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 MODULES=(gbloink timeslider kdiagram tileland zewp galileo)

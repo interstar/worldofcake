@@ -66,7 +66,7 @@ for app in "${apps[@]}"; do
         generator worldofcake.laylagen.main "${core_from[@]}" --output "$HAXE_OUT" --native-output "$NATIVE" "${CHECK[@]}"
 
         if [[ "$target" == "rack" ]]; then
-            module_dir="$ROOT/derivatives/vcvrack/$app"
+            module_dir="$ROOT/apps/$app/rack"
             if $migrated; then
                 from=(--app "$app_dir" --target rack)
                 layout_from=("${from[@]}")

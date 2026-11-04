@@ -6,7 +6,7 @@ param(
     # A CMake target; defaults to the plugin's VST3 and standalone (WorldOfCake<Plugin>_All).
     [string]$Target,
     # A JUCE source checkout. Defaults to $env:WOC_JUCE_DIR, else JUCE $JuceVersion fetched into
-    # derivatives\JUCE-<version> (gitignored).
+    # cache\JUCE-<version> (gitignored).
     [string]$JuceDir = $env:WOC_JUCE_DIR
 )
 
@@ -39,7 +39,7 @@ $VsDev = Join-Path $VsRoot "Common7\Tools\VsDevCmd.bat"
 $CMake = Join-Path $VsRoot "Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe"
 
 if (-not $JuceDir) {
-    $JuceDir = Join-Path $Root "derivatives\JUCE-$JuceVersion"
+    $JuceDir = Join-Path $Root "cache\JUCE-$JuceVersion"
     if (-not (Test-Path -LiteralPath (Join-Path $JuceDir "CMakeLists.txt"))) {
         Write-Host "Fetching JUCE $JuceVersion into $JuceDir"
         & git clone --depth 1 --branch $JuceVersion https://github.com/juce-framework/JUCE.git $JuceDir

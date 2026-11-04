@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # WorldOfCake OpenFL app runner.
 # Builds and launches one app's OpenFL UI in preview mode (no MIDI output),
-# wrapping `lime test derivatives/openfl/project-<app>.xml neko`.
+# wrapping `lime test apps/<app>/openfl/project.xml neko`.
 #
 # Usage: runapp <app> [extra lime arguments...]
 set -euo pipefail
@@ -54,4 +54,4 @@ if [[ "$APP" == "goldenpond" ]]; then
     fi
 fi
 
-exec lime test "derivatives/openfl/project-$APP.xml" neko "$@"
+exec lime test "apps/$APP/openfl/project.xml" neko "$@"

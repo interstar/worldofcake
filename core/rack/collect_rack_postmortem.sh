@@ -7,7 +7,7 @@ Usage:
   collect_rack_postmortem.sh
 
 Collects post-crash evidence for a recent Rack failure into a timestamped
-directory under derivatives/vcvrack/postmortem/.
+directory under core/rack/postmortem/.
 
 Captured data may include:
   - Rack log.txt from the standard Linux user directory

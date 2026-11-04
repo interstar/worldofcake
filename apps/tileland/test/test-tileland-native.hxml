@@ -1,4 +1,6 @@
--cp Source
+-cp core/haxe
+-cp apps/tileland/haxe
+-cp apps/tileland/test/haxe
 -cp generated/openfl/haxe
 -main test.TestTileLandHeadless
 -cpp build/headless-tileland

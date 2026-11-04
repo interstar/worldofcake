@@ -7,4 +7,4 @@ WOC_MODULE := timeslider
 WOC_RUNNER_CPP := TimeSliderControlRunner.cpp
 DISTRIBUTABLES += generated
 
-include ../common/plugin.mk
+include ../../../core/rack/common/plugin.mk

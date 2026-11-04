@@ -18,11 +18,11 @@ In future we will be looking into some of the new browser-based DAWs
 See the [architecture overview](docs/architecture.md) for architectural overview
 
 
-`Source/` directory is for Haxe code.
+`core/` holds shared code (Haxe framework under `core/haxe/`, native C++ bridge under `core/native/`); each app lives in a vertical slice under `apps/<app>/` (`haxe/`, `native/`, `openfl/`, `juce/`, `rack/`, `test/`).
 
 `bridge/` directory is for C++ and connections to the Haxe.
 
-`derivatives/` directory is for target platform specific code. 
+Target-specific shared infrastructure lives under `core/<target>/` (`openfl/`, `juce/`, `rack/`); fetched SDK caches live under `cache/`. 
 
 
 

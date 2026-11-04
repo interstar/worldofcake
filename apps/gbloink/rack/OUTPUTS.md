@@ -24,6 +24,6 @@ Gbloink produces note-style WoC events. Rack drains those events, routes each ev
 This file should stay in sync with:
 
 - `apps/gbloink/rack.edn`
-- `derivatives/vcvrack/gbloink/src/Gbloink.hpp` `OutputIds`
-- `derivatives/vcvrack/gbloink/src/Gbloink.cpp` `configOutput()` and socket placement
-- `derivatives/vcvrack/gbloink/generated/Gbloink.svg` generated panel and patch-bay artwork
+- `apps/gbloink/rack/src/Gbloink.hpp` `OutputIds`
+- `apps/gbloink/rack/src/Gbloink.cpp` `configOutput()` and socket placement
+- `apps/gbloink/rack/generated/Gbloink.svg` generated panel and patch-bay artwork

@@ -7,7 +7,7 @@ namespace {
 double seconds() { return juce::Time::getMillisecondCounterHiRes() * 0.001; }
 juce::Colour colour(int rgb) { return juce::Colour(0xff000000u | static_cast<juce::uint32>(rgb)); }
 const char* decay =
-#include "../../../Source/worldofcake/visuals/TrailDecay.glsl.inc"
+#include "../../../core/haxe/worldofcake/visuals/TrailDecay.glsl.inc"
 ;
 }
 

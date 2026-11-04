@@ -56,7 +56,7 @@ Run all five model test suites:
 ./docker/docker-run-linux-build.sh bash -lc '
   set -e
   for app in gbloink timeslider kdiagram tileland zewp; do
-    haxe hxml/tests/test-$app-headless.hxml
+    haxe apps/$app/test/test-$app-headless.hxml
   done
 '
 ```
@@ -64,18 +64,18 @@ Run all five model test suites:
 Run one suite:
 
 ```bash
-./docker/docker-run-linux-build.sh haxe hxml/tests/test-gbloink-headless.hxml
+./docker/docker-run-linux-build.sh haxe apps/gbloink/test/test-gbloink-headless.hxml
 ```
 
 Native Haxe test targets can be run in the same way:
 
 ```bash
-./docker/docker-run-linux-build.sh haxe hxml/tests/test-gbloink-native.hxml
+./docker/docker-run-linux-build.sh haxe apps/gbloink/test/test-gbloink-native.hxml
 ```
 
 The native target writes its generated executable beneath the repository's `build/` tree.
 
-Two shared-framework headless suites are also available: `hxml/tests/test-sequence-player-headless.hxml` and `hxml/tests/test-sequencer-core-status-headless.hxml`.
+Two shared-framework headless suites are also available: `core/test/test-sequence-player-headless.hxml` and `core/test/test-sequencer-core-status-headless.hxml`.
 
 ## Layla generation and checks
 
@@ -98,7 +98,7 @@ Generated files under `generated/<target>/` should not be hand-edited.
 Build an OpenFL Neko target without opening a window:
 
 ```bash
-./docker/docker-run-linux-build.sh haxelib run lime build derivatives/openfl/project-gbloink.xml neko
+./docker/docker-run-linux-build.sh haxelib run lime build apps/gbloink/openfl/project.xml neko
 ```
 
 Build the other applications by replacing `gbloink` with `kdiagram`, `tileland`, `timeslider`, or `zewp`.
@@ -112,9 +112,9 @@ Build the available Gbloink Rack module:
 ```bash
 ./docker/docker-run-linux-build.sh bash -lc '
   set -e
-  make -C derivatives/vcvrack/gbloink \
+  make -C apps/gbloink/rack \
     RACK_DIR=/opt/rack-sdk/Rack-SDK clean
-  make -C derivatives/vcvrack/gbloink \
+  make -C apps/gbloink/rack \
     RACK_DIR=/opt/rack-sdk/Rack-SDK build
 '
 ```
@@ -129,7 +129,7 @@ The Rack build may emit warnings from hxcpp headers and GCC; warnings do not by 
 
 ## Persistent build outputs and caches
 
-The standard helper mounts the repository, so `build/`, `derivatives/openfl/Export/`, generated files, and Rack artifacts persist on the host. The Haxe libraries are installed into the image and do not need a separate volume.
+The standard helper mounts the repository, so `build/`, `apps/*/openfl/Export/`, generated files, and Rack artifacts persist on the host. The Haxe libraries are installed into the image and do not need a separate volume.
 
 For an interactive container with an additional named cache volume:
 

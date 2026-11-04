@@ -10,11 +10,11 @@ Rack tree explicitly before building:
 
 ```powershell
 .\generate.ps1 -App gbloink -Target rack
-.\derivatives\vcvrack\build-rack-windows.ps1 -Module gbloink -Package
+.\core\rack\build-rack-windows.ps1 -Module gbloink -Package
 ```
 
 On Linux, use `./generate.sh gbloink rack`, followed by
-`./derivatives/vcvrack/build_module.sh gbloink build` from the repository root.
+`./core/rack/build_module.sh gbloink build` from the repository root.
 See `docs/BUILD_INSTRUCTIONS.md` for toolchains, installation and load checks.
 
 The module offers three ball speed and MIDI velocity controls, note length,

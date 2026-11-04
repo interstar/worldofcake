@@ -3,6 +3,7 @@
                :slug "Goldenpond"
                :panel-svg "Goldenpond.svg"
                :title "GLR : Goldenpond"}
+ :generate-views false
  :geometry {:panel-width 243.84
             :panel-height 128.5
             :outer-padding 0.0

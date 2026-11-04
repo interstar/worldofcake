@@ -1,6 +1,6 @@
 # World of Cake — KDiagram (VCV Rack 2)
 
-Linux-first Rack module wrapping `kdiagram.KDiagramSequencer` from `Source/kdiagram/`.
+Linux-first Rack module wrapping `kdiagram.KDiagramSequencer` from `apps/kdiagram/haxe/`.
 
 ## Build
 
@@ -22,4 +22,4 @@ make
 
 ## Haxe
 
-The generated `generated/rack/haxe/kdiagram.hxml` compiles `worldofcake.bridge.KDiagramHarness` against `Source/`, `bridge/haxe` and the Rack generated tree.
+The generated `generated/rack/haxe/kdiagram.hxml` compiles `worldofcake.bridge.KDiagramHarness` against `core/haxe` and the Rack generated tree.

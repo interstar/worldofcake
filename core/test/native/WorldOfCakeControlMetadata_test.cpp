@@ -1,4 +1,4 @@
-// Built with -I bridge/native -I generated/rack/native (see docs/BUILD_INSTRUCTIONS.md).
+// Built with -I core/native -I generated/rack/native (see docs/BUILD_INSTRUCTIONS.md).
 #include "worldofcake/generated/gbloink/GbloinkControlMetadataGenerated.h"
 #include "worldofcake/generated/goldenpond/GoldenpondControlMetadataGenerated.h"
 #include "WorldOfCakeOutputMapping.h"

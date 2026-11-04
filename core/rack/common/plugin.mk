@@ -1,5 +1,5 @@
 # Shared World of Cake VCV Rack module build rules.
-# Include from derivatives/vcvrack/<module>/Makefile after setting WOC_* variables.
+# Include from apps/<app>/rack/Makefile after setting WOC_* variables.
 
 ifndef WOC_MODULE
 $(error WOC_MODULE is required)
@@ -10,14 +10,16 @@ endif
 
 PLUGIN_ROOT := $(CURDIR)
 WOC_REPO_ROOT := $(abspath $(PLUGIN_ROOT)/../../..)
+WOC_APP_DIR := $(abspath $(PLUGIN_ROOT)/..)
+WOC_CORE_NATIVE := $(WOC_REPO_ROOT)/core/native
 # The app's hxcpp build, generated from its metadata (generate.ps1 / generate.sh); paths in it
 # are relative to the repository root.
 WOC_HXML := generated/rack/haxe/$(WOC_MODULE).hxml
 
 ifeq ($(OS),Windows_NT)
-include $(PLUGIN_ROOT)/../common/platform-windows.mk
+include $(WOC_REPO_ROOT)/core/rack/common/platform-windows.mk
 else
-include $(PLUGIN_ROOT)/../common/platform-linux.mk
+include $(WOC_REPO_ROOT)/core/rack/common/platform-linux.mk
 endif
 
 WOC_ARTIFACT_ROOT := $(WOC_REPO_ROOT)/build/vcvrack/$(WOC_MODULE)/$(WOC_HOST_PLATFORM)
@@ -37,14 +39,13 @@ $(shell mkdir -p "$(WOC_ARTIFACT_ROOT)")
 
 # Only Rack glue sources; Haxe output is linked via hxcpp's object files below.
 LOCAL_SOURCES := $(wildcard src/*.cpp)
-BRIDGE_NATIVE := ../../../bridge/native
-BRIDGE_SOURCES := $(BRIDGE_NATIVE)/$(WOC_RUNNER_CPP) $(BRIDGE_NATIVE)/ControlThread.cpp
+BRIDGE_SOURCES := $(WOC_APP_DIR)/native/$(WOC_RUNNER_CPP) $(WOC_CORE_NATIVE)/ControlThread.cpp
 SOURCES := $(LOCAL_SOURCES) $(BRIDGE_SOURCES)
 
 CXXFLAGS += -I"$(NATIVE)/include"
-CXXFLAGS += -I"$(PLUGIN_ROOT)/../../../bridge/native"
-CXXFLAGS += -I"$(PLUGIN_ROOT)/../../../generated/rack/native"
-CXXFLAGS += -I"$(PLUGIN_ROOT)/../common"
+CXXFLAGS += -I"$(WOC_CORE_NATIVE)" -I"$(WOC_APP_DIR)/native"
+CXXFLAGS += -I"$(WOC_REPO_ROOT)/generated/rack/native"
+CXXFLAGS += -I"$(WOC_REPO_ROOT)/core/rack/common"
 ifneq ($(strip $(HXCPP)),)
 CXXFLAGS += -I"$(HXCPP)/include"
 endif
@@ -162,11 +163,11 @@ CXXFLAGS += $(FLAGS)
 # `___main__` defines `__hxcpp_lib_main`; do not also compile native/src/__main__.cpp.
 HXCPP_LINK_OBJS = $(shell find "$(NATIVE)/obj/$(HXCPP_OBJDIR)" -maxdepth 1 -name '*.o' 2>/dev/null | sort)
 LOCAL_OBJECTS := $(patsubst %.cpp,$(WOC_RACK_BUILD)/%.cpp.o,$(LOCAL_SOURCES))
-BRIDGE_OBJECTS := $(patsubst $(BRIDGE_NATIVE)/%.cpp,$(WOC_RACK_BUILD)/bridge/native/%.cpp.o,$(BRIDGE_SOURCES))
+BRIDGE_OBJECTS := $(patsubst %.cpp,$(WOC_RACK_BUILD)/bridge/native/%.cpp.o,$(notdir $(BRIDGE_SOURCES)))
 OBJECTS := $(LOCAL_OBJECTS) $(BRIDGE_OBJECTS) $(OBJECTS)
 OBJECTS += $(patsubst %, $(WOC_RACK_BUILD)/%.bin.o, $(BINARIES))
 LOCAL_DEPENDENCIES := $(patsubst %.cpp,$(WOC_RACK_BUILD)/%.cpp.d,$(LOCAL_SOURCES))
-BRIDGE_DEPENDENCIES := $(patsubst $(BRIDGE_NATIVE)/%.cpp,$(WOC_RACK_BUILD)/bridge/native/%.cpp.d,$(BRIDGE_SOURCES))
+BRIDGE_DEPENDENCIES := $(patsubst %.cpp,$(WOC_RACK_BUILD)/bridge/native/%.cpp.d,$(notdir $(BRIDGE_SOURCES)))
 DEPENDENCIES := $(LOCAL_DEPENDENCIES) $(BRIDGE_DEPENDENCIES)
 
 ifeq ($(WOC_HOST_PLATFORM),windows)
@@ -187,7 +188,11 @@ $(WOC_RACK_BUILD)/%.c.o: %.c
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -c -o $@ $<
 
-$(WOC_RACK_BUILD)/bridge/native/%.cpp.o: $(BRIDGE_NATIVE)/%.cpp
+$(WOC_RACK_BUILD)/bridge/native/%.cpp.o: $(WOC_APP_DIR)/native/%.cpp
+	@mkdir -p $(@D)
+	$(CXX) $(CXXFLAGS) -c -o $@ $<
+
+$(WOC_RACK_BUILD)/bridge/native/%.cpp.o: $(WOC_CORE_NATIVE)/%.cpp
 	@mkdir -p $(@D)
 	$(CXX) $(CXXFLAGS) -c -o $@ $<
 

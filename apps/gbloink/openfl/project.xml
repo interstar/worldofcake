@@ -5,8 +5,9 @@
 	<app main="gbloink.GbloinkMain" path="Export" file="Gbloink" />
 	<window width="1050" height="600" resizable="true" background="0xF1EFEA" />
 	
-	<source path="../../Source" />
-	<source path="../../generated/openfl/haxe" />
+	<source path="../../../core/haxe" />
+	<source path="../../../apps/gbloink/haxe" />
+	<source path="../../../generated/openfl/haxe" />
 	
 	<haxelib name="openfl" />
 	

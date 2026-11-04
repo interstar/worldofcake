@@ -300,7 +300,7 @@
 (deftest hxcpp-targets-get-the-harness-build
   (let [application {:id "zewp" :composition-class "ZewpCompositionGenerated"}
         hxml (get (generator/hxml-files {:application application} "rack") "zewp.hxml")]
-    (is (re-find #"(?m)^-cp bridge/haxe\n-cp Source\n-cp generated/rack/haxe\n" hxml))
+    (is (re-find #"(?m)^-cp core/haxe\n-cp apps/zewp/haxe\n-cp generated/rack/haxe\n" hxml))
     (is (re-find #"(?m)^worldofcake\.bridge\.ZewpHarness$" hxml) "the harness follows the composition class")
     (is (re-find #"(?m)^-cp generated/juce/haxe$" (get (generator/hxml-files {:application application} "juce") "zewp.hxml")))
     (is (re-find #"(?m)^-cp \.\./lib$"

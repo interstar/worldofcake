@@ -1,4 +1,6 @@
--cp Source
+-cp core/haxe
+-cp apps/timeslider/haxe
+-cp apps/timeslider/test/haxe
 -cp generated/openfl/haxe
 -main test.TestTimeSliderHeadless
 -cpp build/headless-timeslider

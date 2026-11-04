@@ -1,11 +1,11 @@
 .git
 .git/**
 build
-derivatives/openfl/Export
-derivatives/*/build
-derivatives/*/dist
-derivatives/*/native
-derivatives/Rack-SDK-*
+apps/*/openfl/Export
+apps/*/rack/build
+apps/*/rack/dist
+apps/*/rack/native
+cache/
 *.vcvrack
 *.dll
 *.so

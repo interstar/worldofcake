@@ -11,7 +11,7 @@ The old direct-Haxe Rack bridge is superseded. Current modules should use the sh
 ### Goals
 
 - One **Rack plugin project per sequencer app** (e.g. Gbloink, Zewp, …), each exposing **one or more module models** if needed later—not a single “mega” module bundling every app.
-- **Reuse WoC core logic** (sequencer state, time stepping, event generation) from the existing `Source/` tree where it is **pure Haxe** and free of OpenFL/Lime APIs.
+- **Reuse WoC core logic** (sequencer state, time stepping, event generation) from the existing `core/haxe/` tree where it is **pure Haxe** and free of OpenFL/Lime APIs.
 - **Full interactive surfaces**: mouse-driven interaction is essential; Rack UI must support the same class of gestures as the OpenFL apps (hit tests, drags, etc.), mapped into the same conceptual control paths as `IControlPanel` (uids + typed payloads).
 - **Electrical outputs** in Rack terms: **gates/triggers** and **control voltages** (not MIDI inside Rack). Per-module documentation defines how WoC `Event` streams (or equivalent) map to each output jack.
 - **Panels** built with Rack’s normal workflow: **SVG** (Inkscape, `components` layer) for layout and branding; **variable width (HP)** so modules with more CV/gate outputs can be wider.
@@ -31,7 +31,7 @@ The old direct-Haxe Rack bridge is superseded. Current modules should use the sh
 - **Panels**: SVG per module, **height 128.5 mm**, width **multiple of 5.08 mm (1 HP)**; `components` layer with labeled circles (param/input/output/light colors per SDK conventions).
 - **Voltage norms** (from project notes): audio often **±5 V**, CV **0–10 V** or **±5 V**, triggers **10 V** for **~1 ms** (exact gate/trigger shaping to be chosen per module and documented).
 
-Local SDK path in this repo (Linux x64): `derivatives/Rack-SDK-2.6.6-lin-x64/Rack-SDK/`. The Gbloink plugin Makefile defaults to a **relative** `RACK_DIR` with no spaces (`../../Rack-SDK-…` from `derivatives/vcvrack/gbloink/`) so GNU Make `include` and the linker `-L` line work even when the checkout path contains spaces.
+Local SDK path in this repo (Linux x64): `cache/Rack-SDK-2.6.6-lin-x64/Rack-SDK/`. The Gbloink plugin Makefile defaults to a **relative** `RACK_DIR` with no spaces (`../../Rack-SDK-…` from `apps/gbloink/rack/`) so GNU Make `include` and the linker `-L` line work even when the checkout path contains spaces.
 
 ---
 
@@ -50,9 +50,9 @@ Dependency direction stays **one-way**: core does not depend on Rack; a thin **a
 
 ### 3.2 Many independent modules
 
-- Each app gets its **own** plugin directory under `derivatives/vcvrack/` (exact naming TBD, e.g. `derivatives/vcvrack/gbloink/`, `derivatives/vcvrack/zewp/`).
+- Each app gets its **own** plugin directory under `apps/<app>/rack/` (exact naming TBD, e.g. `apps/gbloink/rack/`, `apps/zewp/rack/`).
 - **`plugin.json`**: unique **slug** per plugin; **version** `2.x.y` matching Rack major **2**.
-- **Shared code**: if multiple modules need the same helper (e.g. event→voltage mapping, Schmitt trigger, time accumulation), introduce a **small static library or shared `src/common/`** in a **separate directory** (e.g. `derivatives/vcvrack/common/` or `derivatives/vcvrack/libworldofcake-bridge/`) and link from each plugin—**no forced monolith**.
+- **Shared code**: if multiple modules need the same helper (e.g. event→voltage mapping, Schmitt trigger, time accumulation), introduce a **small static library or shared `src/common/`** in a **separate directory** (e.g. `core/rack/` or `core/rack/`) and link from each plugin—**no forced monolith**.
 
 ### 3.3 Outputs and panel size
 
@@ -68,7 +68,7 @@ Dependency direction stays **one-way**: core does not depend on Rack; a thin **a
 
 - **Sequencer logic**: classes that implement or support `ISequencer`, domain models, math/utils **without** OpenFL/Lime imports.
 - **Shared types**: e.g. `worldofcake.Event`, enums/constants for event kinds, as long as the cpp target and used APIs are supported.
-- **Entry surface**: a **minimal, cpp-safe harness** per app under `bridge/haxe/worldofcake/bridge/`. Native C++ runners own threading, queues, snapshots, and Rack-facing state.
+- **Entry surface**: a **minimal, cpp-safe harness** per app under `core/haxe/worldofcake/bridge/`. Native C++ runners own threading, queues, snapshots, and Rack-facing state.
 
 ### 4.2 Out of scope (stay in C++ or reference-only)
 
@@ -106,10 +106,10 @@ Dependency direction stays **one-way**: core does not depend on Rack; a thin **a
 
 ## 7. Build and automation pipeline (target end state)
 
-1. **Haxe**: `haxe` (version-pinned) builds **cpp** from an app-specific `.hxml` (and shared `-cp` to `Source/`).
+1. **Haxe**: `haxe` (version-pinned) builds **cpp** from an app-specific `.hxml` (and shared `-cp` to `core/haxe/`).
 2. **Install generated sources** into the plugin’s `src/gen/` (copy or `haxe` `-cpp` out dir).
 3. **Rack plugin**: `export RACK_DIR=...` → `make clean` (optional) → `make` / `make install` / `make dist` as needed.
-4. **One top-level script** under `derivatives/vcvrack/` (e.g. `build_all.sh` or `build_module.sh <name>`) orchestrates the above for **Linux**.
+4. **One top-level script** under `apps/<app>/rack/` (e.g. `build_all.sh` or `build_module.sh <name>`) orchestrates the above for **Linux**.
 
 CI and packaging can be added later.
 
@@ -130,19 +130,19 @@ This file is the contract for panel design (number of blue circles) and for QA i
 
 ## 9. Phased implementation checklist
 
-1. ~~**Toolchain proof**: Haxe → cpp linked into a Rack module; `make` on Linux (`derivatives/vcvrack/gbloink/`).~~
+1. ~~**Toolchain proof**: Haxe → cpp linked into a Rack module; `make` on Linux (`apps/gbloink/rack/`).~~
 2. ~~**Bridge**: old direct-Haxe facade + real `gbloink.Gbloink` from `Source/`; `advanceTime`, event peek/pop, play-area + slider hooks.~~
 3. ~~**Threading**: historical mutex/direct-Haxe prototype. Superseded by the shared control runner.~~
 4. **Pilot — Gbloink**: runner-backed interactive playfield + pitch/gate outputs + `OUTPUTS.md`; panel SVG widened (48 HP). Remaining work is polish, optional inputs, and tighter generated layout parity.
-5. ~~**Script**: `derivatives/vcvrack/build_module.sh <dir>` (passes through to `make`).~~
-6. **Repeat** for other apps; factor shared C++/Haxe into **`derivatives/vcvrack/<shared>/`** only when duplication hurts.
+5. ~~**Script**: `core/rack/build_module.sh <dir>` (passes through to `make`).~~
+6. **Repeat** for other apps; factor shared C++/Haxe into **`core/rack/`** only when duplication hurts.
 
 ---
 
 ## 10. Open questions (to resolve during implementation)
 
 - **Exact Haxe version and std** quirks for cpp on Linux (pin in `.hxml` or `flake`/`nix`/docs).
-- **Host calibration**: e.g. Rack control period vs OpenFL’s 1 ms timer, or optional setup arguments on the Haxe bridge—**not** `#if cpp` forks in shared `Source/` sequencers.
+- **Host calibration**: e.g. Rack control period vs OpenFL’s 1 ms timer, or optional setup arguments on the Haxe bridge—**not** `#if cpp` forks in shared `core/haxe/` sequencers.
 - **Rack layout generation** from Layla plus EDN variant files, including sockets and Rack-specific control idioms.
 - **Gate semantics** per app: trigger pulse vs held gate, retrigger rules.
 
@@ -150,5 +150,5 @@ This file is the contract for panel design (number of blue circles) and for QA i
 
 ## 11. Related documents
 
-- `derivatives/vcvrack/vcvrack.md` — Rack plugin authoring notes (SVG, `process`, voltages).
+- `core/rack/vcvrack.md` — Rack plugin authoring notes (SVG, `process`, voltages).
 - `Source/worldofcake/README.md`, `architecture.md` — WoC core/view/control split.

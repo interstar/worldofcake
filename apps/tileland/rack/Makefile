@@ -7,4 +7,4 @@ WOC_MODULE := tileland
 WOC_RUNNER_CPP := TileLandControlRunner.cpp
 DISTRIBUTABLES += generated
 
-include ../common/plugin.mk
+include ../../../core/rack/common/plugin.mk

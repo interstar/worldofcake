@@ -56,9 +56,9 @@ The Rack modules currently follow this pattern:
 
 Concrete example:
 
-- [gbloink/src/Gbloink.cpp](/media/phil/DATA/PRODUCTION/MAIN_MUSIC_IDS/gilbert_lister_research/worldofcake/derivatives/vcvrack/gbloink/src/Gbloink.cpp)
+- [gbloink/src/Gbloink.cpp](/media/phil/DATA/PRODUCTION/MAIN_MUSIC_IDS/gilbert_lister_research/worldofcake/apps/gbloink/rack/src/Gbloink.cpp)
 - the old Gbloink direct-Haxe facade, now removed
-- [Source/gbloink/Gbloink.hx](/media/phil/DATA/PRODUCTION/MAIN_MUSIC_IDS/gilbert_lister_research/worldofcake/Source/gbloink/Gbloink.hx)
+- [apps/gbloink/haxe/Gbloink.hx](/media/phil/DATA/PRODUCTION/MAIN_MUSIC_IDS/gilbert_lister_research/worldofcake/apps/gbloink/haxe/Gbloink.hx)
 
 Important details:
 
@@ -75,7 +75,7 @@ Important details:
 
 This is the first thing to suspect on the Haxe side.
 
-In [Source/gbloink/Gbloink.hx](/media/phil/DATA/PRODUCTION/MAIN_MUSIC_IDS/gilbert_lister_research/worldofcake/Source/gbloink/Gbloink.hx):
+In [apps/gbloink/haxe/Gbloink.hx](/media/phil/DATA/PRODUCTION/MAIN_MUSIC_IDS/gilbert_lister_research/worldofcake/apps/gbloink/haxe/Gbloink.hx):
 
 - every event is allocated as a new `Event`
 - events are stored in `Array<Event>`
@@ -145,7 +145,7 @@ But this should be demonstrated by measurement rather than assumed.
 
 ## `Gbloink.cpp`
 
-[gbloink/src/Gbloink.cpp](/media/phil/DATA/PRODUCTION/MAIN_MUSIC_IDS/gilbert_lister_research/worldofcake/derivatives/vcvrack/gbloink/src/Gbloink.cpp)
+[gbloink/src/Gbloink.cpp](/media/phil/DATA/PRODUCTION/MAIN_MUSIC_IDS/gilbert_lister_research/worldofcake/apps/gbloink/rack/src/Gbloink.cpp)
 
 Risky characteristics:
 
@@ -181,7 +181,7 @@ This is convenient, but it encourages many small cross-language calls on hot pat
 
 ## `Gbloink.hx`
 
-[Source/gbloink/Gbloink.hx](/media/phil/DATA/PRODUCTION/MAIN_MUSIC_IDS/gilbert_lister_research/worldofcake/Source/gbloink/Gbloink.hx)
+[apps/gbloink/haxe/Gbloink.hx](/media/phil/DATA/PRODUCTION/MAIN_MUSIC_IDS/gilbert_lister_research/worldofcake/apps/gbloink/haxe/Gbloink.hx)
 
 Risky characteristics:
 

@@ -1,4 +1,6 @@
--cp Source
+-cp core/haxe
+-cp apps/zewp/haxe
+-cp apps/zewp/test/haxe
 -cp generated/openfl/haxe
 -main test.TestZewpHeadless
 --interp

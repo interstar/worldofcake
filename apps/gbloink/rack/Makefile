@@ -8,7 +8,7 @@ WOC_RUNNER_CPP := GbloinkControlRunner.cpp
 # The generator already bakes the title and labels into the panel SVG as paths.
 DISTRIBUTABLES += generated
 
-include ../common/plugin.mk
+include ../../../core/rack/common/plugin.mk
 
 # Direct GL drawing is local to this module; NanoVG-only modules need no change.
 ifdef ARCH_WIN

@@ -11,7 +11,7 @@ Behavior:
   - Otherwise, monitor the newest process whose command name is "Rack".
 
 Outputs:
-  Creates a timestamped directory under derivatives/vcvrack/diagnostics/
+  Creates a timestamped directory under core/rack/diagnostics/
   containing:
     - summary.txt
     - ps.log

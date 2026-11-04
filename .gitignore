@@ -12,25 +12,22 @@
 # Fetched/cached externals (Rack SDK, JUCE, toolchains).
 /cache/
 
-# Local VCV Rack SDK and JUCE checkouts (fetched by the build scripts) and legacy per-module build outputs.
-/derivatives/Rack-SDK-*/
-/derivatives/Rack-SDK-*.zip
-/derivatives/JUCE-*/
-/derivatives/vcvrack/__pycache__/
-/derivatives/vcvrack/*/build/
-/derivatives/vcvrack/*/native/
-/derivatives/vcvrack/*/dist/
-/derivatives/vcvrack/*/generated/
-/derivatives/vcvrack/*/plugin.so
-/derivatives/vcvrack/*/plugin.dll
-/derivatives/vcvrack/*/plugin.dylib
-/derivatives/vcvrack/*/libwinpthread-1.dll
+# Per-module Rack build outputs (modules live under apps/<app>/rack/).
+apps/*/rack/build/
+apps/*/rack/native/
+apps/*/rack/dist/
+apps/*/rack/generated/
+apps/*/rack/plugin.so
+apps/*/rack/plugin.dll
+apps/*/rack/plugin.dylib
+apps/*/rack/libwinpthread-1.dll
+core/rack/__pycache__/
 
 # OpenFL/Lime build output and local scratch/debug dumps.
-/derivatives/openfl/Export/
+apps/*/openfl/Export/
 /out.txt
-/derivatives/vcvrack/diagnostics/
-/derivatives/vcvrack/postmortem/
+core/rack/diagnostics/
+core/rack/postmortem/
 
 # AI-assistant caches and local build logs.
 .codestory/
@@ -38,9 +35,10 @@
 .sunlit/
 *.log
 
-# Python coverage data.
+# Python coverage and pytest caches.
 .coverage
 .coverage.*
+.pytest_cache/
 
 # Website: only the generated site/ output is ignored; template/ and content/ are source.
 /website/site/

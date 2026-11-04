@@ -8,4 +8,4 @@ WOC_RUNNER_CPP := KDiagramControlRunner.cpp
 # All panel text is already outlined by Layla/EDN generation.
 DISTRIBUTABLES += generated
 
-include ../common/plugin.mk
+include ../../../core/rack/common/plugin.mk

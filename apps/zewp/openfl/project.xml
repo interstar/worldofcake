@@ -5,8 +5,9 @@
 	<app main="zewp.ZewpMain" path="Export" file="Zewp" />
 	<window width="800" height="600" resizable="true" />
 	
-	<source path="../../Source" />
-	<source path="../../generated/openfl/haxe" />
+	<source path="../../../core/haxe" />
+	<source path="../../../apps/zewp/haxe" />
+	<source path="../../../generated/openfl/haxe" />
 	
 	<haxelib name="openfl" />
 	

@@ -1,4 +1,6 @@
--cp Source
+-cp core/haxe
+-cp apps/gbloink/haxe
+-cp apps/gbloink/test/haxe
 -cp generated/openfl/haxe
 -main test.TestGbloinkCollisionCues
 --interp

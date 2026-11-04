@@ -1,6 +1,6 @@
 # World of Cake — TimeSlider (VCV Rack 2)
 
-Linux-first Rack module wrapping the Haxe `timeslider.TimeSliderSequencer` from `Source/timeslider/` (**26 HP** panel: four wide tracks in the playfield, four CV jacks in a narrow right column).
+Linux-first Rack module wrapping the Haxe `timeslider.TimeSliderSequencer` from `apps/timeslider/haxe/` (**26 HP** panel: four wide tracks in the playfield, four CV jacks in a narrow right column).
 
 ## Build
 
@@ -23,5 +23,5 @@ Rack 2 on Linux installs to `~/.local/share/Rack2/plugins/<slug>/`. After upgrad
 
 ## Haxe
 
-- The generated `generated/rack/haxe/timeslider.hxml` compiles `worldofcake.bridge.TimeSliderHarness` against shared `Source/`, `bridge/haxe` and the Rack generated tree.
+- The generated `generated/rack/haxe/timeslider.hxml` compiles `worldofcake.bridge.TimeSliderHarness` against shared `core/haxe` and the Rack generated tree.
 - C++ must call `__hxcpp_lib_main()` once (`plugin.cpp`) before any harness use.

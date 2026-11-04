@@ -5,8 +5,9 @@
 	<app main="timeslider.TimeSliderMain" path="Export" file="TimeSlider" />
 	<window width="1200" height="600" resizable="true" background="0xF1EFEA" />
 	
-	<source path="../../Source" />
-	<source path="../../generated/openfl/haxe" />
+	<source path="../../../core/haxe" />
+	<source path="../../../apps/timeslider/haxe" />
+	<source path="../../../generated/openfl/haxe" />
 	
 	<haxelib name="openfl" />
 	

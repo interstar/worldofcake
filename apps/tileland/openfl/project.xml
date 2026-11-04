@@ -5,8 +5,9 @@
 	<app main="tileland.TileLandMain" path="Export" file="TileLand" />
 	<window width="800" height="640" resizable="true" />
 	
-	<source path="../../Source" />
-	<source path="../../generated/openfl/haxe" />
+	<source path="../../../core/haxe" />
+	<source path="../../../apps/tileland/haxe" />
+	<source path="../../../generated/openfl/haxe" />
 	
 	<haxelib name="openfl" />
 	
