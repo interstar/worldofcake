@@ -38,6 +38,10 @@
 .sunlit/
 *.log
 
+# Python coverage data.
+.coverage
+.coverage.*
+
 # Website: only the generated site/ output is ignored; template/ and content/ are source.
 /website/site/
 /website/__pycache__/
