@@ -1,0 +1,12 @@
+/* World of Cake - minimal embed styles */
+
+.woc-app-stage {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+}
+
+.woc-app-stage canvas {
+  display: block;
+  max-width: 100%;
+}

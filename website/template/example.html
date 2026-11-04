@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>World of Cake &middot; Embed Example</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="How to embed a World of Cake app in another website." />
+  <link rel="stylesheet" href="./embed.css" />
+  <style>
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: #0f1116;
+      color: #e8eaf0;
+      line-height: 1.6;
+    }
+    main { max-width: 64rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+    h1 { margin: 0 0 0.25rem; }
+    h2 { margin-top: 2.5rem; }
+    .tagline { color: #9aa0b0; margin: 0 0 2rem; }
+    .demo {
+      border: 1px solid #262b36;
+      border-radius: 14px;
+      background: #000;
+      padding: 1rem;
+      margin: 1.5rem 0;
+    }
+    pre {
+      background: #171a21;
+      border: 1px solid #262b36;
+      border-radius: 10px;
+      padding: 1rem 1.25rem;
+      overflow-x: auto;
+      font-size: 0.9rem;
+    }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    a { color: #7c5cff; }
+    .apps { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 0.75rem; margin: 1rem 0; }
+    .app {
+      background: #171a21;
+      border: 1px solid #262b36;
+      border-radius: 10px;
+      padding: 0.9rem 1.1rem;
+      font-size: 0.9rem;
+    }
+    .app strong { display: block; }
+    .app span { color: #9aa0b0; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Embedding a World of Cake app</h1>
+    <p class="tagline">Each app is a single self-contained JavaScript bundle. Load the shared loader, drop in a container, and it boots.</p>
+
+    <h2>1. Live example</h2>
+    <p>The app below is embedded declaratively with a <code>data-woc-app</code> attribute.</p>
+    <div class="demo">
+      <div data-woc-app="gbloink" data-woc-width="1050" data-woc-height="600"></div>
+    </div>
+
+    <h2>2. Declarative embed</h2>
+    <p>Include the loader once, then mark a container with the app id:</p>
+<pre><code>&lt;div data-woc-app="gbloink" data-woc-width="1050" data-woc-height="600"&gt;&lt;/div&gt;
+&lt;script async src="/woc/embed/embed.js"&gt;&lt;/script&gt;</code></pre>
+
+    <h2>3. Programmatic embed</h2>
+<pre><code>&lt;div id="my-app"&gt;&lt;/div&gt;
+&lt;script src="/woc/embed/embed.js"&gt;&lt;/script&gt;
+&lt;script&gt;
+  WorldOfCake.embed(document.getElementById("my-app"), "gbloink", {
+    width: 1050,
+    height: 600,
+    base: "/woc/embed/"   // where apps/*.js lives (defaults to current page)
+  });
+&lt;/script&gt;</code></pre>
+
+    <h2>4. Available apps</h2>
+    <div class="apps">
+{app_cards}
+    </div>
+
+    <p>
+      The <code>base</code> option points at the directory containing <code>embed.js</code>
+      and the <code>apps/</code> folder. Set it to an absolute URL when embedding from another
+      site. Each app file is loaded once and cached, so multiple embeds of the same app
+      (or several different apps on one page) are cheap.
+    </p>
+  </main>
+
+  <script src="./embed.js"></script>
+</body>
+</html>
