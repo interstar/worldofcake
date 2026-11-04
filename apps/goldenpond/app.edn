@@ -1,0 +1,79 @@
+{:generator-version 1
+ ;; Goldenpond: a chord-progression / score compiler that plays and corrects notes.
+ ;; What the app is, for every target. Targets adapt it in <target>.edn (see docs/APP_TARGETS.md).
+ :application {:id "goldenpond"
+               :package "goldenpond"
+               :generated-package "generated.goldenpond"
+               :composition-kind :worldofcake-components
+               :sequencer-class "GoldenpondSequencer"
+               :view-class "GoldenpondView"
+               :composition-class "GoldenpondCompositionGenerated"
+               :layout-class "GoldenpondLayoutGenerated"
+               ;; The Goldenpond library, a sibling checkout (as in project-goldenpond.xml).
+               :haxe-classpaths ["../goldenpond/goldenpond/current/haxe/src/goldenpond"]}
+ :components
+ {"playarea" {:kind :play-area
+               :local-min-x 0.0 :local-min-y 0.0
+               :local-max-x 760.0 :local-max-y 600.0}
+
+  ;; Harmony: what is played.
+  "chordinput" {:kind :text-input :default "" :label "Chord progression"}
+  "keyselect" {:kind :semantic-select :label "Key" :tooltip "Root note for the generated score."
+               :default-index 0 :unit :pitch-class :output :midi-note
+               :choices [{:value 0 :label "C"} {:value 1 :label "C#"}
+                         {:value 2 :label "D"} {:value 3 :label "Eb"}
+                         {:value 4 :label "E"} {:value 5 :label "F"}
+                         {:value 6 :label "F#"} {:value 7 :label "G"}
+                         {:value 8 :label "Ab"} {:value 9 :label "A"}
+                         {:value 10 :label "Bb"} {:value 11 :label "B"}]}
+  "modeselect" {:kind :semantic-select :label "Scale" :tooltip "Scale or mode used to generate and correct notes."
+                :default-index 0 :unit :scale :output :midi-note
+                :choices [{:value 0 :label "Major"}
+                          {:value 1 :label "Minor"}
+                          {:value 2 :label "Harmonic minor"}
+                          {:value 3 :label "Melodic minor"}
+                          {:value 4 :label "Harmonic major"}
+                          {:value 5 :label "Hungarian minor"}
+                          {:value 6 :label "Double harmonic"}]}
+  "correctiontarget" {:kind :semantic-select :label "Correction target"
+                       :tooltip "How incoming keyboard notes are corrected."
+                       :default-index 0
+                       :choices [{:value 0 :label "Scale" :colour "0x40C0FF"}
+                                 {:value 1 :label "Key pentatonic" :colour "0xD49A55"}
+                                 {:value 2 :label "Chord tones" :colour "0xD43C3C"}
+                                 {:value 3 :label "Chord pentatonic" :colour "0x9ACB7C"}]}
+
+  ;; Four parts, each with a rhythm line, octave offset and velocity.
+  "rhythm0" {:kind :text-input :default "" :label "Part 1 rhythm"}
+  "rhythm1" {:kind :text-input :default "" :label "Part 2 rhythm"}
+  "rhythm2" {:kind :text-input :default "" :label "Part 3 rhythm"}
+  "rhythm3" {:kind :text-input :default "" :label "Part 4 rhythm"}
+  "octave0" {:kind :knob :minimum -3.0 :maximum 3.0 :default 0.0 :unit :octave :output :midi-note
+             :label "Part 1 octave" :short-label "Oct" :colour "0x55B7D9"}
+  "octave1" {:kind :knob :minimum -3.0 :maximum 3.0 :default 0.0 :unit :octave :output :midi-note
+             :label "Part 2 octave" :short-label "Oct" :colour "0xE56B6F"}
+  "octave2" {:kind :knob :minimum -3.0 :maximum 3.0 :default 0.0 :unit :octave :output :midi-note
+             :label "Part 3 octave" :short-label "Oct" :colour "0x76B947"}
+  "octave3" {:kind :knob :minimum -3.0 :maximum 3.0 :default 0.0 :unit :octave :output :midi-note
+             :label "Part 4 octave" :short-label "Oct" :colour "0xC58BE8"}
+  "velocity0" {:kind :knob :minimum 0.0 :maximum 127.0 :default 100.0 :unit :midi-velocity :output :midi-note
+               :label "Part 1 velocity" :short-label "Vel" :colour "0x55B7D9"}
+  "velocity1" {:kind :knob :minimum 0.0 :maximum 127.0 :default 100.0 :unit :midi-velocity :output :midi-note
+               :label "Part 2 velocity" :short-label "Vel" :colour "0xE56B6F"}
+  "velocity2" {:kind :knob :minimum 0.0 :maximum 127.0 :default 100.0 :unit :midi-velocity :output :midi-note
+               :label "Part 3 velocity" :short-label "Vel" :colour "0x76B947"}
+  "velocity3" {:kind :knob :minimum 0.0 :maximum 127.0 :default 100.0 :unit :midi-velocity :output :midi-note
+               :label "Part 4 velocity" :short-label "Vel" :colour "0xC58BE8"}
+
+  ;; Transport and view.
+  "bpm" {:kind :knob :minimum 30.0 :maximum 240.0 :default 120.0 :unit :bpm :output :transport
+         :label "BPM" :tooltip "Tempo. In a DAW the host tempo is used." :colour "0x5A616D"}
+  "chordduration" {:kind :knob :minimum 1.0 :maximum 16.0 :default 4.0 :unit :duration :output :midi-note
+                   :label "Chord length" :tooltip "Length of each chord, in beats." :colour "0x5A616D"}
+  "zoom" {:kind :knob :minimum 1.0 :maximum 8.0 :default 1.0
+          :label "Zoom" :tooltip "Piano-roll zoom." :colour "0x5A616D"}
+  "reset" {:kind :button :label "Reset" :icon :reset :colour "0x3A3F48"}
+  "pause" {:kind :toggle :label "Pause" :icon :pause :default false :colour "0x3A3F48"}
+  "mute" {:kind :toggle :label "Mute output" :icon :mute
+          :tooltip "Keep the score and transport running but suppress MIDI output."
+          :default false :colour "0x3A3F48"}}}
