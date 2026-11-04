@@ -10,40 +10,60 @@ $ErrorActionPreference = 'Stop'
 $rackRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $derivativesRoot = Split-Path -Parent $rackRoot
 $moduleRoot = Join-Path $rackRoot $Module
-$sdkRoot = Join-Path $derivativesRoot 'Rack-SDK-2.6.4-win-x64\Rack-SDK'
-$msysShell = 'C:\msys64\msys2_shell.cmd'
-$haxeRoot = 'C:\HaxeToolkit\haxe'
-$hxcppRoot = (haxelib libpath hxcpp).Trim()
+# MSYS2 MinGW64 supplies make and g++; set MSYS2_ROOT if it is not installed at C:\msys64.
+$msysRoot = if ($env:MSYS2_ROOT) { $env:MSYS2_ROOT } else { 'C:\msys64' }
+$msysShell = Join-Path $msysRoot 'msys2_shell.cmd'
+$cygpath = Join-Path $msysRoot 'usr\bin\cygpath.exe'
 
-if (!(Test-Path -LiteralPath $msysShell)) { throw "MSYS2 is missing: $msysShell" }
-if (!(Test-Path -LiteralPath $sdkRoot)) { throw "Rack SDK 2.6.4 is missing: $sdkRoot" }
+if (!(Test-Path -LiteralPath $msysShell)) { throw "MSYS2 is missing: $msysShell (set MSYS2_ROOT)" }
 if (!(Test-Path -LiteralPath $moduleRoot)) { throw "Unknown module directory: $moduleRoot" }
+$haxeExe = (Get-Command haxe -ErrorAction SilentlyContinue).Source
+if (!$haxeExe) { throw 'haxe is not on PATH' }
+$haxeRoot = Split-Path -Parent $haxeExe
+$hxcppRoot = (haxelib libpath hxcpp).Trim()
 if (!$hxcppRoot) { throw 'haxelib could not resolve hxcpp' }
+
+# The Rack SDK matching the installed Rack host, fetched once into derivatives\ (gitignored).
+$sdkVersion = '2.6.4'
+$sdkSha256 = 'aa57b3d225c11b213faa2f0ce405971876473588ca4eb7de65e41e996e715aad'
+$sdkDir = Join-Path $derivativesRoot "Rack-SDK-$sdkVersion-win-x64"
+$sdkRoot = Join-Path $sdkDir 'Rack-SDK'
+if (!(Test-Path -LiteralPath $sdkRoot)) {
+    $sdkZip = "$sdkDir.zip"
+    if (!(Test-Path -LiteralPath $sdkZip)) {
+        Write-Host "Downloading Rack SDK $sdkVersion"
+        Invoke-WebRequest -Uri "https://vcvrack.com/downloads/Rack-SDK-$sdkVersion-win-x64.zip" -OutFile $sdkZip -UseBasicParsing
+    }
+    if ((Get-FileHash -LiteralPath $sdkZip -Algorithm SHA256).Hash.ToLower() -ne $sdkSha256) {
+        Remove-Item -LiteralPath $sdkZip
+        throw "Rack SDK download failed its checksum: $sdkZip"
+    }
+    Expand-Archive -LiteralPath $sdkZip -DestinationPath $sdkDir
+    if (!(Test-Path -LiteralPath $sdkRoot)) { throw "Rack SDK archive did not contain Rack-SDK\: $sdkZip" }
+}
 
 $oldPath = $env:PATH
 $oldMingwRoot = $env:MINGW_ROOT
 try {
-    $env:PATH = "C:\msys64\mingw64\bin;C:\msys64\usr\bin;$haxeRoot;$oldPath"
-    $env:MINGW_ROOT = 'C:\msys64\mingw64'
+    $env:PATH = "$msysRoot\mingw64\bin;$msysRoot\usr\bin;$haxeRoot;$oldPath"
+    $env:MINGW_ROOT = "$msysRoot\mingw64"
 
-    $moduleMsys = (& 'C:\msys64\usr\bin\cygpath.exe' -u $moduleRoot).Trim()
-    $sdkMsys = (& 'C:\msys64\usr\bin\cygpath.exe' -u $sdkRoot).Trim()
+    $moduleMsys = (& $cygpath -u $moduleRoot).Trim()
+    $sdkMsys = (& $cygpath -u $sdkRoot).Trim()
     $rackUserRoot = Join-Path $env:LOCALAPPDATA 'Rack2'
-    $rackUserMsys = (& 'C:\msys64\usr\bin\cygpath.exe' -u $rackUserRoot).Trim()
+    $rackUserMsys = (& $cygpath -u $rackUserRoot).Trim()
     $repoRoot = Split-Path -Parent $derivativesRoot
     $artifactRoot = Join-Path $repoRoot "build\vcvrack\$Module\windows"
     $msysTempRoot = Join-Path $artifactRoot 'msys-tmp'
     New-Item -ItemType Directory -Path $msysTempRoot -Force | Out-Null
-    $msysTemp = (& 'C:\msys64\usr\bin\cygpath.exe' -u $msysTempRoot).Trim()
+    $msysTemp = (& $cygpath -u $msysTempRoot).Trim()
     # Force the MinGW runtime path inside MSYS2 as well as in the parent
     # PowerShell process. g++ launches cc1plus.exe from libexec, so Windows
     # must resolve libisl/libgmp/libmpfr from mingw64/bin.
     $shellPrefix = "export PATH='/mingw64/bin:/usr/bin:`$PATH' TMP='$msysTemp' TEMP='$msysTemp' HOME='$msysTemp';"
     $hxcppMake = $hxcppRoot.Replace('\', '/')
-    # Rack panel SVGs are generated and checked in with outlined branding already.
-    # The optional title reinjection uses the Linux development virtualenv, which
-    # is not part of the Windows Rack toolchain and is unnecessary for compilation.
-    $makeOptions = "RACK_DIR='$sdkMsys' RACK_USER_DIR='$rackUserMsys' HXCPP='$hxcppMake' WOC_SKIP_CODEGEN=1 WOC_PANEL_TITLE=0"
+    # Haxe/hxcpp runs below, from PowerShell, so make skips its codegen step.
+    $makeOptions = "RACK_DIR='$sdkMsys' RACK_USER_DIR='$rackUserMsys' HXCPP='$hxcppMake' WOC_SKIP_CODEGEN=1"
     if ($Clean) {
         $cleanCommand = "$shellPrefix cd '$moduleMsys' && make $makeOptions clean"
         & $msysShell -defterm -no-start -mingw64 -c $cleanCommand
@@ -55,10 +75,14 @@ try {
     # the Windows haxelib executable inside MSYS2 loses its configured library
     # repository when that shell has to fall back to a temporary HOME.
     $nativeRoot = Join-Path $artifactRoot 'native'
-    $hxml = Join-Path $moduleRoot "haxe\$Module.hxml"
-    Push-Location $moduleRoot
+    # The module's hxcpp build is generated from its metadata (generate.ps1), with paths
+    # relative to the repository root.
+    $hxml = "generated/rack/haxe/$Module.hxml"
+    if (!(Test-Path -LiteralPath (Join-Path $repoRoot $hxml))) { throw "Missing ${hxml}: run generate.ps1 first" }
+    Push-Location $repoRoot
     try {
-        & (Join-Path $haxeRoot 'haxe.exe') $hxml -cpp $nativeRoot -D HXCPP_MINGW
+        # HXCPP_NO_CPP11: see common/platform-windows.mk (stock hxcpp 4.3.2 with GCC 16).
+        & $haxeExe $hxml -cpp $nativeRoot -D HXCPP_MINGW -D HXCPP_NO_CPP11
         if ($LASTEXITCODE -ne 0) { throw "Haxe/hxcpp generation failed for $Module" }
     }
     finally {

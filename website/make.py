@@ -14,11 +14,12 @@ Layout:
     content/     optional per-app markdown intros (source, not uploaded)
     site/        generated, deployable output (upload only this)
 
-Requires Haxe + Lime/OpenFL on PATH. Goldenpond is included only when its
-external library checkout is present.
+Requires Haxe with the Lime/OpenFL haxelibs. Goldenpond is included only when its
+external library checkout is present, and not when WOC_GOLDENPOND=off.
 """
 
 import html
+import json
 import os
 import re
 import shutil
@@ -31,12 +32,14 @@ SITE = os.path.join(WEBSITE, "site")
 TPL = os.path.join(WEBSITE, "template")
 CONTENT = os.path.join(WEBSITE, "content")
 EXPORT_BIN = os.path.join(ROOT, "derivatives", "openfl", "Export", "html5", "bin")
+EMBED = os.path.join(SITE, "embed")
+EMBED_APPS = os.path.join(EMBED, "apps")
 
 APPS = ["gbloink", "zewp", "kdiagram", "tileland", "timeslider"]
 GOLDENPOND_SRC = os.path.join(
     ROOT, "..", "goldenpond", "goldenpond", "current", "haxe", "src", "goldenpond"
 )
-if os.path.isdir(GOLDENPOND_SRC):
+if os.environ.get("WOC_GOLDENPOND") != "off" and os.path.isdir(GOLDENPOND_SRC):
     APPS.append("goldenpond")
 
 DESCRIPTIONS = {
@@ -44,7 +47,7 @@ DESCRIPTIONS = {
     "zewp": "Line agents that turn at obstacles and emit MIDI CC.",
     "kdiagram": "A network of nodes walked by statistical cursors.",
     "tileland": "A Truchet-tile maze with three moving cursors.",
-    "timeslider": "Four time-to-target tracks emitting MIDI CC.",
+    "timeslider": "Time-to-target tracks emitting MIDI CC.",
     "goldenpond": "A text-driven multi-part looping note sequencer.",
 }
 
@@ -135,16 +138,25 @@ def main():
 
     app_tpl = read("app.html")
     landing_tpl = read("index.html")
+    os.makedirs(EMBED_APPS, exist_ok=True)
 
     links = []
+    embed_apps = {}
+    app_cards = []
     for app in APPS:
         title, file, width, height = parse_project(app)
         desc = DESCRIPTIONS.get(app, "")
 
+        embed_apps[app] = {"file": file, "title": title, "width": int(width), "height": int(height)}
+        app_cards.append(
+            f'      <div class="app"><strong>{html.escape(title)}</strong>'
+            f'<span>id: <code>{html.escape(app)}</code> &middot; {int(width)}&times;{int(height)}</span></div>'
+        )
+
         print(f"=== web build: {app} ===")
         shutil.rmtree(EXPORT_BIN, ignore_errors=True)
         subprocess.run(
-            ["lime", "build", f"derivatives/openfl/project-{app}.xml", "html5"],
+            ["haxelib", "run", "lime", "build", f"derivatives/openfl/project-{app}.xml", "html5", "-final"],
             cwd=ROOT,
             check=True,
         )
@@ -154,6 +166,7 @@ def main():
         shutil.copy(os.path.join(EXPORT_BIN, f"{file}.js"), os.path.join(outdir, f"{file}.js"))
         shutil.copy(os.path.join(TPL, "style.css"), os.path.join(outdir, "style.css"))
         shutil.copy(os.path.join(TPL, "favicon.svg"), os.path.join(outdir, "favicon.svg"))
+        shutil.copy(os.path.join(EXPORT_BIN, f"{file}.js"), os.path.join(EMBED_APPS, f"{file}.js"))
 
         md_path = os.path.join(CONTENT, f"{app}.md")
         intro = markdown(open(md_path, encoding="utf-8").read()) if os.path.exists(md_path) else ""
@@ -177,6 +190,14 @@ def main():
     landing = landing_tpl.replace("{links}", "\n".join(links))
     with open(os.path.join(SITE, "index.html"), "w", encoding="utf-8") as f:
         f.write(landing)
+
+    # Embed bundle: shared loader + per-app files + example page.
+    manifest = json.dumps(embed_apps, separators=(",", ":"))
+    with open(os.path.join(EMBED, "embed.js"), "w", encoding="utf-8") as f:
+        f.write(read("embed.js").replace("{APPS_JSON}", manifest))
+    shutil.copy(os.path.join(TPL, "embed.css"), os.path.join(EMBED, "embed.css"))
+    with open(os.path.join(EMBED, "example.html"), "w", encoding="utf-8") as f:
+        f.write(read("example.html").replace("{app_cards}", "\n".join(app_cards)))
 
     print("\nDone. To view locally:")
     print("  python3 -m http.server -d website/site 8000")

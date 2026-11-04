@@ -4,11 +4,8 @@
 # RACK_DIR must be a path with no spaces because GNU Make include/linker handling is fragile around spaces.
 
 WOC_MODULE := gbloink
-WOC_HXML := haxe/gbloink.hxml
 WOC_RUNNER_CPP := GbloinkControlRunner.cpp
-WOC_PANEL_SVG := generated/Gbloink.svg
 # The generator already bakes the title and labels into the panel SVG as paths.
-WOC_PANEL_TITLE := 0
 DISTRIBUTABLES += generated
 
 include ../common/plugin.mk

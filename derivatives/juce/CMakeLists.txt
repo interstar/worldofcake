@@ -21,7 +21,7 @@ set(WOC_KDIAGRAM_HXCPP_OBJECT_DIR "" CACHE PATH "Directory containing compiled K
 set(WOC_ZEWP_HXCPP_DIR "" CACHE PATH "Zewp hxcpp output directory")
 set(WOC_ZEWP_HXCPP_OBJECT_DIR "" CACHE PATH "Directory containing compiled Zewp hxcpp .obj files")
 
-foreach(required WOC_JUCE_DIR WOC_HXCPP_ROOT WOC_GBLOINK_HXCPP_DIR WOC_GBLOINK_HXCPP_OBJECT_DIR)
+foreach(required WOC_JUCE_DIR WOC_HXCPP_ROOT)
     if(NOT ${required})
         message(FATAL_ERROR "${required} must be supplied")
     endif()
@@ -31,21 +31,16 @@ if(NOT EXISTS "${WOC_JUCE_DIR}/CMakeLists.txt")
     message(FATAL_ERROR "WOC_JUCE_DIR is not a JUCE source checkout: ${WOC_JUCE_DIR}")
 endif()
 
-file(GLOB_RECURSE WOC_GBLOINK_HXCPP_OBJECTS CONFIGURE_DEPENDS
-    "${WOC_GBLOINK_HXCPP_OBJECT_DIR}/*.obj")
-if(NOT WOC_GBLOINK_HXCPP_OBJECTS)
-    message(FATAL_ERROR "No compiled hxcpp objects found in ${WOC_GBLOINK_HXCPP_OBJECT_DIR}")
-endif()
-set_source_files_properties(${WOC_GBLOINK_HXCPP_OBJECTS}
-    PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
-file(GLOB_RECURSE WOC_TIMESLIDER_HXCPP_OBJECTS CONFIGURE_DEPENDS "${WOC_TIMESLIDER_HXCPP_OBJECT_DIR}/*.obj")
-set_source_files_properties(${WOC_TIMESLIDER_HXCPP_OBJECTS} PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
-file(GLOB_RECURSE WOC_GOLDENPOND_HXCPP_OBJECTS CONFIGURE_DEPENDS "${WOC_GOLDENPOND_HXCPP_OBJECT_DIR}/*.obj")
-set_source_files_properties(${WOC_GOLDENPOND_HXCPP_OBJECTS} PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
-file(GLOB_RECURSE WOC_KDIAGRAM_HXCPP_OBJECTS CONFIGURE_DEPENDS "${WOC_KDIAGRAM_HXCPP_OBJECT_DIR}/*.obj")
-set_source_files_properties(${WOC_KDIAGRAM_HXCPP_OBJECTS} PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
-file(GLOB_RECURSE WOC_ZEWP_HXCPP_OBJECTS CONFIGURE_DEPENDS "${WOC_ZEWP_HXCPP_OBJECT_DIR}/*.obj")
-set_source_files_properties(${WOC_ZEWP_HXCPP_OBJECTS} PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
+# Each plugin links the hxcpp objects of its own Haxe build; build-windows.ps1 compiles one plugin
+# at a time and points its WOC_<APP>_HXCPP_OBJECT_DIR at that configuration's objects. A plugin not
+# built yet has none, and fails only if it is itself built.
+foreach(app GBLOINK TIMESLIDER GOLDENPOND KDIAGRAM ZEWP)
+    set(WOC_${app}_HXCPP_OBJECTS "")
+    if(WOC_${app}_HXCPP_OBJECT_DIR)
+        file(GLOB_RECURSE WOC_${app}_HXCPP_OBJECTS CONFIGURE_DEPENDS "${WOC_${app}_HXCPP_OBJECT_DIR}/*.obj")
+        set_source_files_properties(${WOC_${app}_HXCPP_OBJECTS} PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
+    endif()
+endforeach()
 
 add_subdirectory("${WOC_JUCE_DIR}" "${CMAKE_BINARY_DIR}/JUCE")
 

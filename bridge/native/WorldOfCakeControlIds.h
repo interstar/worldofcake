@@ -6,6 +6,7 @@
 #include "worldofcake/generated/timeslider/TimeSliderControlIdsGenerated.h"
 #include "worldofcake/generated/zewp/ZewpControlIdsGenerated.h"
 #include "worldofcake/generated/goldenpond/GoldenpondControlIdsGenerated.h"
+#include "worldofcake/generated/galileo/GalileoControlIdsGenerated.h"
 
 namespace worldofcake::control
 {
@@ -55,5 +56,10 @@ namespace worldofcake::control
             return index == 0 ? kRedspeed : (index == 1 ? kGreenspeed : kBluespeed);
         }
     } // namespace tileland
+
+    namespace galileo
+    {
+        constexpr int kPlayArea = kPlayarea;
+    } // namespace galileo
 
 } // namespace worldofcake::control

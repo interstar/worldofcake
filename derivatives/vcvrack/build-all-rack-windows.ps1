@@ -8,7 +8,8 @@ $ErrorActionPreference = 'Stop'
 $rackRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $modules = @('gbloink', 'timeslider', 'kdiagram', 'tileland', 'zewp')
 $goldenpondSource = Join-Path $rackRoot '..\..\..\goldenpond\goldenpond\current\haxe\src\goldenpond'
-if (Test-Path -LiteralPath $goldenpondSource) {
+# Goldenpond needs its own (external) library checkout; WOC_GOLDENPOND=off skips it.
+if ($env:WOC_GOLDENPOND -ne 'off' -and (Test-Path -LiteralPath $goldenpondSource)) {
     $modules += 'goldenpond'
 }
 else {

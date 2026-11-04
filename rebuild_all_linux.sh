@@ -1,37 +1,58 @@
 #!/usr/bin/env bash
-# Clean, regenerate, test, build, and install the Linux World of Cake outputs.
+# Clean, regenerate, test, build, and install every World of Cake output on Linux, starting from a
+# fresh clone: generated code, C++ and Haxe tests, OpenFL Neko apps, web previews and VCV Rack
+# modules (built, packaged and installed into the local Rack plugin folder). The Linux counterpart
+# of rebuild_all_windows.ps1; the JUCE plugins are Windows-only.
 #
-# Distribution build script. Layla layout generation uses the self-contained
-# generator JAR committed under vendor/layla, so this script does NOT require a
-# Layla checkout, Clojure, or Maven; the only Layla-related prerequisite is a
-# Java 11+ runtime. The Haxe / Lime / OpenFL and VCV Rack SDK toolchains are
-# still required for their respective steps (as they are for any local build).
+# Installed once beforehand (see docs/BUILD_INSTRUCTIONS.md, "Build everything"):
+#   Java 11+, Haxe 4.3.x (with haxelib set up) and Neko, g++, make, curl, unzip, jq, zstd, tar,
+#   xxd, Python 3.
+# Fetched by the scripts when missing: hxcpp/lime/openfl haxelibs, the Rack SDK.
+#
+# Not covered: anything that needs a development checkout outside this repository. Layla is not
+# needed (the generator is the vendored JAR); Goldenpond, which needs its own library checkout, is
+# skipped (WOC_GOLDENPOND=off).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT"
-
-JAR="$ROOT/vendor/layla/worldofcake-laylagen.jar"
-APPS=(gbloink timeslider kdiagram tileland zewp)
-OPENFL_APPS=(gbloink kdiagram tileland timeslider zewp)
-GOLDENPOND_ROOT="${GOLDENPOND_ROOT:-$ROOT/../goldenpond/goldenpond}"
-
-if [[ ! -f "$JAR" ]]; then
-    echo "Missing bundled generator JAR: $JAR" >&2
-    echo "Restore it from git (it is committed under vendor/layla)." >&2
-    exit 1
-fi
-
-if [[ -d "$GOLDENPOND_ROOT/current/haxe/src/goldenpond" ]]; then
-    OPENFL_APPS+=(goldenpond)
-fi
+export WOC_GOLDENPOND=off
+APPS=(gbloink kdiagram tileland timeslider zewp)
 
 step() {
     printf '\n=== %s ===\n' "$1"
 }
 
+# The value following FLAG in an hxml file.
+hxml_value() {
+    sed -n "s/^[[:space:]]*$2[[:space:]]\+\([^[:space:]]\+\).*/\1/p" "$1" | head -n 1
+}
+
+step "Check prerequisites"
+missing=()
+for tool in java haxe haxelib neko g++ make curl unzip jq zstd tar xxd sha256sum python3; do
+    command -v "$tool" >/dev/null 2>&1 || missing+=("$tool")
+done
+if [[ ${#missing[@]} -gt 0 ]]; then
+    echo "Missing prerequisites (not on PATH): ${missing[*]}" >&2
+    exit 1
+fi
+
+step "Haxe libraries"
+# Pinned to the verified toolchain; installed if absent (a fresh install becomes the current version).
+for lib in hxcpp:4.3.2 lime:8.1.3 openfl:9.3.4; do
+    name="${lib%%:*}"
+    version="${lib##*:}"
+    if ! haxelib list "$name" 2>/dev/null | grep -qF "$version"; then
+        haxelib install "$name" "$version" --always
+    fi
+    if ! haxelib list "$name" 2>/dev/null | grep -qF "[$version]"; then
+        echo "warning: $name $version is installed but not current; run: haxelib set $name $version" >&2
+    fi
+done
+
 step "Clean generated and build outputs"
-rm -rf build derivatives/openfl/Export generated
+rm -rf build generated derivatives/openfl/Export website/site
 
 step "Generate every app for every target"
 "$ROOT/generate.sh" all all
@@ -39,23 +60,37 @@ step "Generate every app for every target"
 step "Verify generated outputs and Rack sources"
 "$ROOT/generate.sh" all all --check
 
-step "Run Haxe headless tests"
-for app in gbloink zewp kdiagram tileland timeslider; do
-    echo "--- $app ---"
-    haxe "hxml/tests/test-$app-headless.hxml"
+step "Run native C++ unit tests"
+mkdir -p build/tests
+for test in bridge/native/tests/*_test.cpp; do
+    name="$(basename "$test" .cpp)"
+    echo "--- $name ---"
+    g++ -std=c++17 -I bridge/native -I generated/rack/native "$test" -o "build/tests/$name"
+    "build/tests/$name"
 done
 
-step "Run optional Goldenpond compiler test"
-if [[ -d "$GOLDENPOND_ROOT/current/haxe/src/goldenpond" ]]; then
-    GOLDENPOND_ROOT="$GOLDENPOND_ROOT" "$ROOT/test-goldenpond-linux.sh"
-else
-    echo "Goldenpond source not found at $GOLDENPOND_ROOT; skipping Goldenpond app/test."
-fi
+step "Run Haxe headless tests (interpreter)"
+for suite in hxml/tests/*.hxml; do
+    grep -q '^[[:space:]]*--interp' "$suite" || continue
+    echo "--- $(basename "$suite") ---"
+    haxe "$suite"
+done
+
+step "Run Haxe headless tests (native)"
+for suite in hxml/tests/*.hxml; do
+    out="$(hxml_value "$suite" -cpp)"
+    [[ -n "$out" ]] || continue
+    echo "--- $(basename "$suite") ---"
+    haxe "$suite"
+    # hxcpp names the executable after the main class.
+    main="$(hxml_value "$suite" -main)"
+    "$out/${main##*.}"
+done
 
 step "Build OpenFL Neko apps"
-for app in "${OPENFL_APPS[@]}"; do
+for app in "${APPS[@]}"; do
     echo "--- $app ---"
-    lime build "derivatives/openfl/project-$app.xml" neko
+    haxelib run lime build "derivatives/openfl/project-$app.xml" neko
 done
 
 step "Build web previews"

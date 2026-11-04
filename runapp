@@ -20,6 +20,7 @@ Apps:
   tileland
   timeslider
   goldenpond   (requires the sibling Goldenpond checkout)
+  galileo
 
 Examples:
   $0 gbloink
@@ -36,7 +37,7 @@ APP="$1"
 shift
 
 case "$APP" in
-    gbloink|zewp|kdiagram|tileland|timeslider|goldenpond) ;;
+    gbloink|zewp|kdiagram|tileland|timeslider|goldenpond|galileo) ;;
     *)
         echo "Error: unknown app '$APP'" >&2
         usage

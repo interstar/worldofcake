@@ -5,6 +5,7 @@ This is the definitive guide to writing a WorldOfCake (WoC) app: the model, how 
 | Topic | Deeper reference |
 | --- | --- |
 | Core contracts, threading, native boundary | [`architecture.md`](architecture.md), [`threading.md`](threading.md) |
+| Optional audio capability and implementation status | [`AUDIO_FRAMEWORK_IMPLEMENTATION.md`](AUDIO_FRAMEWORK_IMPLEMENTATION.md) |
 | Why apps and targets are shaped this way | [`APP_TARGETS.md`](APP_TARGETS.md) |
 | Toolchains and exact build commands | [`BUILD_INSTRUCTIONS.md`](BUILD_INSTRUCTIONS.md), [`WINDOWS_DEVELOPMENT.md`](WINDOWS_DEVELOPMENT.md) |
 | Rack C++ pitfalls (hxcpp, `process()`, Makefiles) | [`GUIDE_ADAPTING_WOC_TO_VCV_RACK.md`](GUIDE_ADAPTING_WOC_TO_VCV_RACK.md) |
@@ -23,6 +24,7 @@ These decide every question below.
 6. **JUCE follows OpenFL** as closely as possible. Rack differs where Rack's conventions require (sockets, size, no MIDI).
 7. **Layla stays static.** No templating or overlays in Layla; variation lives in EDN overlays and in one `.layla` per target that needs it.
 8. **Saved state is per target.** A target with a different shape (e.g. 4 lanes rather than 8) loads what fits.
+9. **Audio is an optional WoC capability.** Instruments and effects use the same Haxe control/model framework, EDN/Layla descriptions, UI conventions and native runner lifecycle as control-signal apps. They add native audio processing; they do not require a parallel application framework or sample-processing methods on `ISequencer`. Pixel-buffer sonification is one optional reusable capability, not a requirement for audio apps.
 
 ---
 
@@ -31,13 +33,15 @@ These decide every question below.
 ```text
 Source/<app>/                    Haxe model (sequencer) and OpenFL views
 Source/worldofcake/              shared core: SequencerCore, ISequencer, Event, ControlOutput, UI widgets
+Source/worldofcake/audio/        shared Haxe audio-data interfaces and delegates (e.g. SharedPixelBuffer)
 bridge/haxe/worldofcake/bridge/  <App>Harness.hx: the model's surface for native hosts
 bridge/native/                   <App>ControlRunner.{h,cpp}: control thread, queues, snapshots
+bridge/native/audio/             optional native processing contract and shared publication helpers
 apps/<app>/                      the app's description: app.edn + per-target overlays and layouts
 derivatives/openfl/              project-<app>.xml (OpenFL desktop build)
-derivatives/juce/<plugin>/       JUCE editor and processor, own .hxml
+derivatives/juce/<plugin>/       JUCE editor and processor
 derivatives/vcvrack/<app>/       Rack module: src/, plugin.json, Makefile, generated/<Slug>.svg
-generated/<target>/              generated code per target (gitignored build output)
+generated/<target>/              generated code per target, and <app>.hxml for JUCE/Rack (gitignored build output)
 ```
 
 Apps not yet migrated keep their description in `layouts/openfl/<app>.{edn,layla}` and `layouts/rack/<app>.{edn,layla}`; the build handles both shapes. New apps always go in `apps/`.
@@ -48,14 +52,63 @@ Apps not yet migrated keep their description in `layouts/openfl/<app>.{edn,layla
 
 A model is a class extending `worldofcake.SequencerCore`, implementing `ISequencer` and `ISequencerControl`.
 
-- **Time.** The host calls `advanceTime(delta)` with seconds; the model advances its logical time and its world. Movement is per second, never per call.
-- **Controls in.** Every interactive control has a generated control ID. The model handles `newValue(uid, value)`, `mouseDown/Dragged/Up(uid, LocalPoint)` (in the control's own space), `textSubmitted(uid, text)`, plus `pause`, `resume`, `reset`.
-- **Events out.** Notes and CCs are `worldofcake.Event` values with an `EventType` (`NoteOn`, `ControlChange`, `NoteOff`), queued for the host to schedule.
+- **Time.** The host calls `advanceTime(delta)` with the real seconds that elapsed; `SequencerCore` calls the model's `advanceModel(step)` override. Movement is per second, never per call. A model whose physics is discrete (collisions, look-ahead) sets `maxStepSeconds` (e.g. `PHYSICS_STEP_SECONDS`, 1 ms) and long deltas are split into equal steps no larger than that, so behaviour does not depend on the host's tick rate.
+- **Controls in.** Every interactive control has a generated control ID. The model handles `newValue(uid, value)`, `mouseDown/Dragged/Up(uid, LocalPoint)` (in the control's own space), `textSubmitted(uid, text)`, `buttonPressed`, `keyPressed`, and `reset()`. Pause and mute are flags owned by `SequencerCore` (`setPaused`, `setMuted`): the model calls `bindLifecycleControls(pauseUid, muteUid)` once, and passes `newValue` through `applyLifecycleValue(uid, value)` first, so the panel's toggles read and change the model's flags through `controlValue(uid)` and hold no state of their own.
+- **Events out.** Notes and CCs are `worldofcake.Event` values with an `EventType` (`NoteOn`, `ControlChange`, `NoteOff`), queued for the host to schedule. `emitNote(time, channel, note, velocity, duration)` queues a note-on and schedules its note-off.
 - **Control outputs.** Continuous values 0..1, declared in EDN `:outputs` and published with `setControlOutput(index, value)`. `SequencerCore` sends a MIDI CC (on the output's channel and CC number) whenever the 7-bit value changes. Hosts also present each output as a VST parameter (JUCE) or 0..10 V CV (Rack).
 - **State.** `exportStateJson()` / `importStateJson()` with a `"v"` version. Persist model values, never control IDs or panel pixels. When the shape changes, bump the version and convert old states on import.
-- **Abstract space.** Anything spatial is in the model's own coordinates: a TimeSlider lane is 0 (bottom) .. 1 (top) and a click arrives as (travel-time fraction, target); Gbloink's world is 700×500 local units declared in `app.edn`. The model may import its generated *control IDs* and *model data* (e.g. `TimeSliderTracksGenerated`), never a `*LayoutGenerated` or composition class.
+- **Abstract space.** Anything spatial is in the model's own coordinates: a TimeSlider lane is 0 (bottom) .. 1 (top) and a click arrives as (travel-time fraction, target); Zewp's world is `:world-width` × `:world-height` units, declared in `app.edn`'s `:model` and generated into the model data. The model may import its generated *control IDs* and *model data* (e.g. `TimeSliderTracksGenerated`), never a `*LayoutGenerated` or composition class.
 
 Native hosts reach the model only through `<App>Harness` and `<App>ControlRunner`: the runner owns the Haxe object on its control thread; audio and UI threads exchange bounded commands, snapshots and events with it. See `architecture.md` §11 and `threading.md`.
+
+---
+
+## 3a. Authoring audio generators and effects
+
+These decisions were agreed on 2026-10-28 and supersede the earlier assumptions in `consolidate_woc_and_audio.md` that audio generators need a parallel framework or that SandSonify's simulation must remain C++. The rules here describe the intended architecture. See [`AUDIO_FRAMEWORK_IMPLEMENTATION.md`](AUDIO_FRAMEWORK_IMPLEMENTATION.md) for what is implemented and what remains incomplete.
+
+### Responsibilities and lifecycle
+
+- **Haxe owns the control model.** Keep simulation, musical rules, control semantics, editable settings and versioned project state in Haxe. A falling-sand simulation may run on the control thread; native DSP does not require a native simulation.
+- **C++ owns sample processing.** Put oscillators, filters, delay lines, voice rendering and other hard-real-time processing in a native engine. Keep its processing contract independent of JUCE and Rack; target adapters translate host buffers, events and clocks. `bridge/native/audio/AudioEngine.h` is the initial optional contract: preparation, reset and processing of non-owning audio buffers with context and sample-offset notes. Instruments may have no audio input; effects consume input as well as produce output.
+- **Reuse WoC presentation.** Use the same components, semantic metadata, generated layouts, coordinate mapping and chrome. OpenFL supplies the reference/model preview; JUCE and Rack present native controls. Audio apps do not embed OpenFL in a plugin to obtain widgets.
+- **The editor does not own execution.** The simulation/control owner and native engine belong to the application or processor lifetime. Closing an editor must not stop simulation or audio. Stop/join the control runner and stop readers before destroying shared storage.
+- **Keep state ownership explicit.** Haxe owns editable model state; native code owns live DSP state such as oscillator phase and delay history. Define which native state is restored, reset or rebuilt on load. Persist values and stable semantic identities, never pointers, buffer-slot indices or generated numeric control IDs.
+- **Define the audio meaning of lifecycle controls.** Document simulation pause, musical mute, host transport stop, effect bypass and tail behavior separately. Do not assume a sequencer pause should stop processing an effect's incoming audio. Keep any additional bypass/tail policy explicit rather than silently changing `SequencerCore` semantics.
+
+The audio callback must never enter Haxe/hxcpp, access managed objects or UI state, allocate/free storage, serialize, take a control/UI mutex, or wait for the producer. Allocate and prepare outside processing. A Haxe GC pause may delay new control data; the audio engine must continue with valid previously published data. Prefer preallocated grid/scratch storage and avoid per-cell/per-tick temporary allocations in simulations.
+
+### Shared data and publication
+
+The common boundary publishes **app-defined native data**, not arbitrary Haxe objects. Define an explicit schema and native layout, with Haxe access through a bridge/delegate; do not assume Haxe object layout matches a C++ struct. Choose a payload for the app: pixels, a frequency table, synthesis parameters, a score or another prepared structure. Pixel data is not the universal audio-engine interface.
+
+- **Latest-value snapshots:** use the shared native `SnapshotExchange<T>` when obsolete intermediate states may be skipped. Fully initialize the producer's payload before publication. Include generation/change information and, where needed, schema version, logical time and a reset/discontinuity epoch. Change detection does not itself protect storage lifetime.
+- **Ownership:** the current exchange has one producer and one consumer. The audio owner acquires once at the start of a block and lends the same immutable view to all engines processing that block. A borrowed view expires at the consumer's next acquisition. The writer must never reclaim a slot still held by the reader; use the common exchange rather than an ad hoc atomic-index scheme.
+- **Additional readers:** a GUI or independent worker needs its own copy/publication path or an explicitly supported multi-reader protocol. It must not become a second consumer of the single-consumer exchange. Multiple sonifiers called by the same audio owner can borrow that owner's acquired view.
+- **Ordered events:** notes, triggers and sequence segments that must all be heard use bounded queues/scheduling. A latest-value snapshot may skip frames; it must not silently discard required musical events. Define overflow and reset behavior.
+- **Timed inputs:** preserve sample offsets for incoming MIDI and timed parameter changes. Host automation or audio-rate modulation that needs immediate native processing must not depend on a round trip through the Haxe control tick; define how its authoritative value is reflected back into the control model and UI.
+
+Reuse these mechanisms across apps. Add shared interfaces/helpers when the capability is reusable; keep simulation rules and payload-specific musical interpretation in app code.
+
+### Pixel-buffer apps
+
+Use `ISharedPixelBuffer` and the `SharedPixelBuffer` delegate in the Haxe model, backed by the native `PixelExchange`. The current format is RGBA8, top-to-bottom rows with straight alpha, dimensions and byte stride. Native storage is allocated up front and remains valid independently of Haxe collection. The control writer supplies a **complete frame** before publishing, with generation, simulation time and reset epoch. The audio consumer reads a stable native pointer without copying pixels across the language boundary. Dispose explicitly only after all readers have stopped.
+
+Sonifiers may scan the acquired image directly or consume prepared analysis/waveforms derived from it. Preserve that choice per engine and measure callback cost before moving full-image analysis into audio processing. Motion-sensitive engines need elapsed frame time and discontinuity handling: clearing/loading a scene is not ordinary physical motion. A stopped or delayed producer leaves the last complete frame available; it does not stop native synthesis.
+
+### Sequence-driven instruments
+
+Reuse `SequenceNote`, `SequenceSnapshot` and `LoopingNotePlayer`, the shared playback core already used by Goldenpond. An app-specific compiler converts its simulation into notes; the shared player handles playback; a native instrument renders the resulting timed events. Keep compiler/simulation behavior out of host wrappers.
+
+Quantum establishes a concrete pattern: ordinary MIDI note values encode white-key scale degrees relative to C3, and the instrument maps those degrees to the Quantum spectral frequencies. MIDI channel 1 selects electron fade-in and channel 2 positron fade-out; photons remain silent. Keep scale mathematics in Haxe and publish the frequency table to native synthesis. This does not require frequency-valued notes or a new player. Other apps may define their own instrument mappings.
+
+Declare whether a compiler produces a finite looping score or an evolving stream. A finite loop is not equivalent to continuously evolving simulation. Implement any needed incremental sequence publication through shared playback infrastructure, preserving musical boundaries, note lifetimes and event order.
+
+### Validation and migration
+
+Test publication with concurrent producers/consumers in their declared roles, slow readers, repeated publication, unchanged generations, resets and shutdown. Exercise real hxcpp access across forced collection; interpreter tests alone do not verify native ownership. Test sample-offset input, note release, block-size/sample-rate changes, and state restoration. Verify that audio keeps running with the editor closed and when the control producer stalls. Publish meters/playheads/previews back through a safe audio-to-UI path.
+
+When porting an existing app, create its WoC implementation without changing the original project unless explicitly requested. Preserve its musical behavior and controls, compare against fixtures, and record incomplete parity. A model/visual preview or standalone DSP test does not establish a finished VST/Rack audio port. Build and exercise each claimed audio target before calling it supported.
 
 ---
 
@@ -168,7 +221,7 @@ Rules:
 | `:spacer` | empty space | |
 | `:box` | (labelled containers only) a card behind a group | `:fill :fill-alpha :border :border-alpha :padding` |
 
-Icons (`:icon` = `:reset :pause :mute :walls :rotate-cw :rotate-ccw :lozenge`) come from one shared set (`laylagen/.../icons.clj`) drawn identically by OpenFL, JUCE and the Rack SVG. `:view-hook` names an OpenFL view method that builds a custom widget for a component (e.g. TimeSlider's `addChannelSelect`).
+Icons (`:icon` = `:reset :pause :mute :walls :rotate-cw :rotate-ccw :lozenge`) come from one shared set in the generator, drawn identically by OpenFL, JUCE and the Rack SVG. `:view-hook` names an OpenFL view method that builds a custom widget for a component (e.g. TimeSlider's `addChannelSelect`).
 
 `:outputs` entries: `{:id :label :channel 1..16 :cc 0..127}`.
 
@@ -176,7 +229,7 @@ Icons (`:icon` = `:reset :pause :mute :walls :rotate-cw :rotate-ccw :lozenge`) c
 
 ## 7. What the generator makes
 
-The generator is Clojure (`laylagen/`), vendored as `vendor/layla/worldofcake-laylagen.jar`. For each app and target it writes into `generated/<target>/`:
+The generator is a Clojure program whose source lives in this repository under `laylagen/`; it is vendored as `vendor/layla/worldofcake-laylagen.jar` (it includes the Layla parser) so consumers need only a Java 11+ runtime. For each app and target it writes into `generated/<target>/`:
 
 | File | Language | Used by |
 | --- | --- | --- |
@@ -197,7 +250,7 @@ Everything generated is deterministic; `-Check` verifies without writing. Genera
 ## 8. Views per target
 
 - **OpenFL** (`Source/<app>/`): a View built from the generated composition, drawing from the model; widgets in `Source/worldofcake/ui/` (Chrome, Knob, Button, Toggle, SemanticSelect, TextInput, PanelBox, PanelText, IconPainter).
-- **JUCE** (`derivatives/juce/<plugin>/`): the editor positions JUCE components from `LayoutGenerated.h` and labels them from the metadata, styled by `derivatives/juce/common/WocJuceEditorSupport.h` to match OpenFL. It polls snapshots (30 Hz) and sends runner commands. Control outputs become VST parameters (`WocJuceControlOutputs.h`) and MIDI CCs.
+- **JUCE** (`derivatives/juce/<plugin>/`): the editor positions JUCE components from `LayoutGenerated.h` and labels them from the metadata, styled by `derivatives/juce/common/WocJuceEditorSupport.h` to match OpenFL. It polls snapshots on a timer (60 Hz for animated play areas, 30 Hz for TimeSlider and Goldenpond) and sends runner commands. Control outputs become VST parameters (`WocJuceControlOutputs.h`) and MIDI CCs.
 - **Rack** (`derivatives/vcvrack/<app>/src/`): panel artwork is the generated SVG; the C++ widget adds Rack params, sockets and the play-area widget at generated positions, draws the play area from the visual snapshot, and maps outputs to voltages. See §9.
 
 ---
@@ -242,7 +295,7 @@ Everything generated is deterministic; `-Check` verifies without writing. Genera
 
 **Font.** DejaVu Sans, the font Rack itself uses for its UI, so panels match Rack and the look approved for Gbloink. The file is vendored at `vendor/fonts/DejaVuSans.ttf` with its licence (`vendor/fonts/DejaVuSans-LICENSE.txt`, copied from the Rack SDK's `res/fonts/`) and a `.sha256` like the generator JAR. The generator loads that file only; it never asks the system for a font.
 
-**How the generator converts a label.** In `laylagen/src/worldofcake/laylagen/rack_layout_generate.clj` (a `text-path` function in a small `svg_text.clj` namespace):
+**How the generator converts a label.** In the Rack layout generator:
 
 1. Load the font once: `java.awt.Font/createFont Font/TRUETYPE_FONT` from the vendored file, then `deriveFont` to a **fixed reference size of 1000 units**, with `TextAttribute/KERNING` on and ligatures off. Run with `java.awt.headless=true`.
 2. Lay out the text with `Font.layoutGlyphVector` and a `FontRenderContext` with an identity transform, antialiasing on and fractional metrics on. Working at 1000 units keeps outlines free of hinting and pixel rounding; generating directly at 2–4 mm would distort them.
@@ -257,7 +310,7 @@ Everything generated is deterministic; `-Check` verifies without writing. Genera
 
 **What it replaces.** The generated SVG contains no `<text>` elements. `:native-labels` and the `kPanelLabels` table are retired, and Gbloink's `GbloinkWidget::draw` label loop is deleted. A generator test asserts that no Rack SVG contains `<text`, and that a known label produces the same path data twice.
 
-**Status.** Implemented in the shared Rack generator. Gbloink uses outlined SVG text and no static-text C++ override. Other Rack panels gain outlined text when regenerated with the updated bundled generator. The vendored font and its licence/checksum are required build inputs; installed modules need only the generated SVG.
+**Status.** Implemented for every Rack panel: all generated panel SVGs carry outlined text, and no Rack module draws static text in C++. The vendored font and its licence/checksum are required build inputs; installed modules need only the generated SVG.
 
 ---
 
@@ -274,7 +327,7 @@ Every build is **generate, then compile**, and each target compiles against its 
 .\derivatives\vcvrack\build-rack-windows.ps1 -Module <app> -Install
 ```
 
-`generate.sh` and the Linux scripts mirror these. When changing the generator, use `run-laylagen.ps1 -Task generate|check|test` (runs from Clojure source), then rebuild the JAR with `laylagen/package-worldofcake-laylagen.sh` and update its `.sha256`. Exact toolchains and outputs: [`BUILD_INSTRUCTIONS.md`](BUILD_INSTRUCTIONS.md).
+`generate.sh` and the Linux scripts mirror these. The generator JAR changes only when the generator does; a new JAR is committed together with its `.sha256`. Exact toolchains and outputs: [`BUILD_INSTRUCTIONS.md`](BUILD_INSTRUCTIONS.md).
 
 ---
 
@@ -287,6 +340,8 @@ Every build is **generate, then compile**, and each target compiles against its 
 5. **Rack**: `rack.edn` (model overlay, `:generate-views false`, panel schema) + `rack.layla`; module `src/` using generated positions; panel text in EDN, never in C++.
 6. **Docs**: `apps/<app>/README.md` (target differences), `OUTPUTS.md` beside the Rack module.
 
+For audio apps, also follow §3a: define the native processing/payload contract, prove publication and DSP headlessly, then connect the common runner and target audio adapter. Reuse existing sequence playback for note-driven instruments. Add the shared pixel delegate only for apps that publish images. Describe audio I/O, parameters and lifecycle policy alongside the app/target metadata; do not invent unsupported generator keys or duplicate semantic tables in host code. Verify audio and persistence in the actual host in addition to the OpenFL model preview.
+
 ---
 
 ## 12. Checklist of rules
@@ -297,3 +352,8 @@ Every build is **generate, then compile**, and each target compiles against its 
 - [ ] First three voices are red `0xD4473D`, green `0x2F9A48`, blue `0x3A74D0`.
 - [ ] Static Rack text lives in `rack.edn` and reaches the panel as SVG paths.
 - [ ] Generated output is never edited; `generate -Check` passes before a build is called done.
+- [ ] Audio apps reuse WoC controls/layouts and the common control runner; native DSP is an optional capability (§3a).
+- [ ] Audio processing has no Haxe calls, managed references, allocation, blocking or UI access.
+- [ ] Shared payload schemas, publication ownership, change/reset detection and reader lifetime are explicit; pixels use the common helper only where needed.
+- [ ] Ordered musical events retain their timing; native instruments reuse the shared sequence player where applicable.
+- [ ] Pause/mute/bypass/tails, editor-independent execution, safe restore and audio-to-UI feedback are defined and verified for each claimed audio target.

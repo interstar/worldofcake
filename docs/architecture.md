@@ -35,7 +35,8 @@ Important source areas:
 - `derivatives/juce/`: JUCE/VST3 module shells, shared JUCE helpers (`common/`), and the Windows JUCE build script.
 - `derivatives/openfl/`: OpenFL target shell — per-app `project-*.xml` Lime build descriptors and the OpenFL `Assets/` directory.
 - `derivatives/Rack-SDK-*/`: vendored VCV Rack SDKs (Linux and Windows) used by the Rack builds; local caches, not source.
-- `vendor/layla/`: prebuilt `worldofcake-laylagen.jar` and its SHA-256 — the self-contained Layla/EDN generator (Layla parser + WoC generator + Clojure + Instaparse), rebuilt by the project maintainer outside this repository.
+- `laylagen/`: the WorldOfCake EDN→code generator source (Clojure under `src/worldofcake/laylagen/`, tests under `test/`), its `deps.edn`, the `package-worldofcake-laylagen.sh` rebuild script, and the `WorldOfCakeLaylagenMain.java` JAR launcher. Part of this project; tracked in git; see §6a.
+- `vendor/layla/`: prebuilt `worldofcake-laylagen.jar` and its SHA-256 — the self-contained distribution form of the generator (Layla parser + WoC generator + Clojure + Instaparse), committed so consumers need only a Java 11+ runtime. Rebuilt from `laylagen/` when the generator or the Layla language changes.
 - `test/native/`: native C++ harness and Rack stress tests (`GbloinkHarness.cpp`, `GoldenpondRackStress.cpp`, `run-goldenpond-rack-stress.sh`).
 - `build/`: generated/intermediate build output. Rack artifacts are isolated under `build/vcvrack/<module>/<platform>/`, JUCE/VST under `build/juce/`, and headless Haxe test output under `build/headless-*/`.
 - `hxml/tests/`: Haxe headless/native test descriptors (invoked with `haxe hxml/tests/...`). Distinct from the C++ unit tests under `bridge/native/tests/` and the native stress tests under `test/native/`.
@@ -271,7 +272,7 @@ Targets: OpenFL compositions add a `PanelBox` before any control (so it sits beh
 - A `:semantic-select` may give `:choice-range {:from 0 :to 127 :format "CC %d"}` instead of listing `:choices`: one choice per integer, valued by that integer (so the select sends the number itself). The compact presentation steps on click and scrolls on vertical drag.
 - A TimeSlider track names its per-lane controls with `:channel-control`, `:cc-control` and `:label-control`; the generator emits them as `CHANNEL_UIDS`, `CC_UIDS` and `LABEL_UIDS` in track order.
 - A knob's `:label` is its name (host parameter name, tooltip). `:show-label false` stops the panel drawing it under the knob; the default is to draw it.
-- Buttons and toggles may name an `:icon` (`:reset`, `:pause`, `:mute`, `:walls`). Icons are defined once, as a small op list, in `laylagen/src/worldofcake/laylagen/icons.clj`; the generator copies the op list into the Haxe composition and the C++ control metadata, and turns it into SVG paths for Rack panels. OpenFL draws it with `IconPainter`, JUCE with `jucehost::drawIcon`. A control with an icon shows the icon instead of its label.
+- Buttons and toggles may name an `:icon` (`:reset`, `:pause`, `:mute`, `:walls`). Icons are defined once, as small op lists inside the generator; it copies the op list into the Haxe composition and the C++ control metadata, and turns it into SVG paths for Rack panels. OpenFL draws it with `IconPainter`, JUCE with `jucehost::drawIcon`. A control with an icon shows the icon instead of its label.
 
 Examples:
 
@@ -280,7 +281,7 @@ Examples:
 
 Rack uses target-specific Layla/EDN layout variants because Rack panels need different proportions, output sockets, and control idioms. The Rack pair is a second layout source of truth for the Rack panel: the Rack generator emits the panel SVG and native `ModuleWidget` layout from the same geometry. Rack EDN may define output jacks and other Rack-only metadata that has no OpenFL counterpart.
 
-All six current Rack modules have Rack Layla/EDN pairs (`apps/<app>/rack.*`, or `layouts/rack/` until migrated). Generation (`generate.ps1`/`generate.sh`, target `rack`) writes the panel SVG under `derivatives/vcvrack/<app>/generated/` and native layout and output headers under `generated/rack/native/worldofcake/generated/rack/`. Rack draws its own panel, so for a migrated app `rack.edn` sets `:generate-views false` and the generator renders only the app's model code (control IDs, metadata, and model data such as TimeSlider's lane count) from the resolved config; apps not yet migrated take theirs from their OpenFL pair. The generated SVG includes Rack title/branding and panel-level visual regions; the native header supplies generated geometry consumed by Rack C++ where that module has completed the migration. Rack-only output sockets remain in Rack EDN. Native controls and custom playfield drawing are being migrated incrementally, so the Rack pair is the intended source of truth even where a C++ shell still has legacy handwritten placement.
+All six current Rack modules have Rack Layla/EDN pairs (`apps/<app>/rack.*`, or `layouts/rack/` until migrated). Generation (`generate.ps1`/`generate.sh`, target `rack`) writes the panel SVG under `derivatives/vcvrack/<app>/generated/` and native layout and output headers under `generated/rack/native/worldofcake/generated/rack/`. Rack draws its own panel, so for a migrated app `rack.edn` sets `:generate-views false` and the generator renders only the app's model code (control IDs, metadata, and model data such as TimeSlider's lane count) from the resolved config; apps not yet migrated take theirs from their OpenFL pair. The generated SVG includes the Rack title/branding, all static text (as outlined paths) and panel-level visual regions; the native header supplies the geometry every Rack module places its params, sockets and play area from. No Rack module hard-codes panel positions. Rack-only output sockets remain in Rack EDN. Custom playfield drawing remains maintained C++.
 
 All native control/layout C++ is generated from the Layla/EDN sources, never from the Haxe codebase. The generator emits, under each target's `generated/<target>/native/worldofcake/generated/`:
 
@@ -290,6 +291,66 @@ All native control/layout C++ is generated from the Layla/EDN sources, never fro
 - `rack/<app>/<App>RackLayoutGenerated.h` and `<App>RackOutputsGenerated.h`: Rack panel geometry and output socket labels from the Rack Layla/EDN variant.
 
 The `generated/` trees are generated output (gitignored, as are `derivatives/vcvrack/*/generated/`) and are not hand-edited or treated as source. Only the surrounding hand-written files directly under `bridge/native/` (runners, queues, thread, persistence, POD types, mapping helpers) are maintained C++.
+
+---
+
+## 6a. The Generator (`laylagen/`)
+
+The declarative half of the codebase is *interpreted*, not compiled by hand. The
+interpreter is the WorldOfCake generator: a Clojure program whose source lives in
+`laylagen/` and whose distribution form is the committed JAR
+(`vendor/layla/worldofcake-laylagen.jar`). It reads an app's EDN definition plus a
+target overlay and a Layla layout, and emits the per-target Haxe, C++ and SVG that
+the build then compiles. `APP_TARGETS.md` §5–§6 describe *what* it emits; this
+section describes the code that does it and how a build flows through it.
+
+### What lives in `laylagen/`
+
+| Path | Role |
+| --- | --- |
+| `src/worldofcake/laylagen/main.clj` | CLI entry (`worldofcake.laylagen.main`): parses `--app`/`--target`/`--output`/`--check`, resolves the `(app, target)` config via `targets`, chooses full vs model-only generation, attaches the target's hxcpp `.hxml`, and writes/checks the output trees. |
+| `src/worldofcake/laylagen/targets.clj` | Target resolution: reads `app.edn` + `<target>.edn`, follows the `:extends` chain, deep-merges overlays, expands `:repeat`/`{n}`/`[:palette …]`, and resolves `[:model k]` references. |
+| `src/worldofcake/laylagen/core.clj` | The main generator. `parse-and-generate` parses the Layla layout, validates the config (generator version, IDs, boxes, outputs), assigns control UIDs in layout order, and renders Haxe (composition, layout, control IDs, model) plus C++ (control IDs, control metadata, JUCE layout). `generate-model` renders only model/IDs/metadata, for `:generate-views false` targets such as Rack. Also emits the hxcpp `.hxml`. |
+| `src/worldofcake/laylagen/rack_layout_generate.clj` | Rack panel SVG and native module layout from the Rack Layla/EDN pair. |
+| `src/worldofcake/laylagen/rack_metadata_generate.clj` | Rack control/output metadata headers. |
+| `src/worldofcake/laylagen/rack_metadata_check.clj` | `--check` pass: verifies generated Rack metadata against the module source. |
+| `src/worldofcake/laylagen/svg_text.clj` | Turns panel text into outlined SVG paths for Rack panels. |
+| `src/worldofcake/laylagen/icons.clj` | Icon op-list definitions, shared by the Haxe, C++ and SVG emitters. |
+| `test/worldofcake/laylagen/` | Generator tests (config resolution, generation, Rack output). |
+| `deps.edn` | Clojure + Instaparse dependencies (development time only). |
+| `WorldOfCakeLaylagenMain.java` | JAR `Main-Class` launcher that delegates to `clojure.main -m worldofcake.laylagen.main`. |
+| `package-worldofcake-laylagen.sh` | Rebuilds the JAR from `laylagen/` source + the external Layla checkout + Maven deps. Requires `LAYLA_ROOT`. |
+
+### The generation pipeline
+
+A build pass is two stages, driven by `generate.sh` (Linux) / `generate.ps1` (Windows):
+
+1. **Resolve.** `targets.clj` merges `app.edn` with the target overlay chain
+   (`<target>.edn` and its `:extends` ancestors), expands repetition and resolves
+   model references, producing one *resolved config* per `(app, target)` pair.
+2. **Generate.** `main.clj` dispatches the resolved config to the right generator:
+
+   - OpenFL/JUCE: `core.clj` emits Haxe classes and the native C++ control-ID,
+     control-metadata and JUCE-layout headers into `generated/<target>/`.
+   - Rack: the OpenFL/JUCE pass runs first with model code only (because
+     `rack.edn` sets `:generate-views false`); `generate.sh` then runs
+     `rack_layout_generate.clj` (panel SVG into `derivatives/vcvrack/<app>/generated/`)
+     and `rack_metadata_generate.clj` (layout/output headers).
+
+   Generation is deterministic and idempotent; `--check` verifies the tree is up
+   to date without writing.
+
+3. **Compile.** Each target's build compiles against only its own generated tree —
+   Haxe classpath and C++ include paths point at `generated/<target>/`. See
+   `APP_TARGETS.md` §6 for the per-target table and `BUILD_INSTRUCTIONS.md` for
+   the exact commands.
+
+### Distribution model
+
+The generator source is tracked in this repository. The JAR is its *prebuilt*
+form, committed so consumers need only a Java 11+ runtime and never a Clojure
+toolchain. The JAR is rebuilt only when the generator source or the generic Layla
+language changes (`laylagen/package-worldofcake-laylagen.sh`).
 
 ---
 
@@ -491,7 +552,7 @@ Common checks:
 - Linux local Rack install: `./derivatives/vcvrack/install_linux_local.sh`.
 - Windows Rack all-modules clean build/install: `powershell -NoProfile -ExecutionPolicy Bypass -File .\derivatives\vcvrack\build-all-rack-windows.ps1 -Clean -Install`.
 - Windows per-module Rack build/install: `powershell -NoProfile -ExecutionPolicy Bypass -File .\derivatives\vcvrack\build-rack-windows.ps1 -Module <gbloink|goldenpond|kdiagram|tileland|timeslider|zewp> -Clean -Install`.
-- Windows JUCE/VST build: `powershell -NoProfile -ExecutionPolicy Bypass -File .\derivatives\juce\build-windows.ps1 -Plugin <Gbloink|Goldenpond|TimeSliders> -Target <target>`; VST3 artifacts are under `build/juce/cmake-vs2022/<target>_artefacts/Release/VST3/`.
+- Windows JUCE/VST build: `powershell -NoProfile -ExecutionPolicy Bypass -File .\derivatives\juce\build-windows.ps1 -Plugin <Gbloink|Goldenpond|TimeSliders|KDiagram|Zewp> -Target <target>`; VST3 artifacts are under `build/juce/cmake-vs2022/<target>_artefacts/Release/VST3/`.
 - VST3 installation is host-independent: copy the resulting `.vst3` bundle to `C:\Program Files\Common Files\VST3` (or another scanned VST3 directory), then rescan the host. Preserve older bundles under distinct names only when historical comparison is intentional.
 
 Avoid running multiple `lime build ... neko` commands in parallel. Lime can collide on shared generated output such as `ApplicationMain.n`; rerun the failed app alone if that happens.
@@ -508,7 +569,7 @@ Current constraints:
 - Resize currently replaces world mappers, but existing component instances may retain the mapper they were constructed with. This deserves a focused pass before relying heavily on dynamic resize behavior.
 - Output semantics differ by host: MIDI/MIDI-CC are the base assumption, while Rack exposes gates/CV whose musical meaning is user-patched.
 - OpenFL component UIDs are generated from Layla/EDN for the full canonical app UI. Rack control IDs for Rack-visible components are generated from the Rack Layla/EDN variant; Rack output/socket IDs remain Rack-local because sockets are physical host connection points.
-- The Layla/EDN generator (the `laylagen` tool, distributed as `vendor/layla/worldofcake-laylagen.jar`) is an offline build-time generator maintained outside this repository. A complete rebuild regenerates OpenFL Haxe composition/ID files, native C++ control-ID and metadata headers (from Layla/EDN, not from Haxe), JUCE layout headers, Rack metadata/layout headers, and Rack SVGs before compiling targets. Generated files are not hand-edited or treated as source; the per-target `generated/` trees are gitignored.
+- The Layla/EDN generator (the `laylagen` tool, distributed as `vendor/layla/worldofcake-laylagen.jar`) is an offline build-time generator; its source lives in `laylagen/`, and only the generic Layla language is an external checkout. A complete rebuild regenerates OpenFL Haxe composition/ID files, native C++ control-ID and metadata headers (from Layla/EDN, not from Haxe), JUCE layout headers, Rack metadata/layout headers, and Rack SVGs before compiling targets. Generated files are not hand-edited or treated as source; the per-target `generated/` trees are gitignored.
 - The generation pass also emits target-neutral native control metadata (`*ControlMetadataGenerated.h`) from the EDN component semantics. This is the common contract consumed by Rack and JUCE/VST adapters for ranges, choices, labels, defaults, and text values. Host adapters may translate that contract into Rack parameters or JUCE widgets, but must not duplicate the semantic tables. Host-only concerns (Rack sockets/panel geometry, JUCE widget classes and host I/O) remain outside this common metadata layer.
 - Generated knob metadata also provides shared `normalize` and `denormalize` helpers. These define the adapter boundary explicitly: the WorldOfCake value remains in its semantic range, while a host such as Rack may expose a normalized `0..1` parameter and convert at the edge. Persistence, parameter synchronization, and host automation should use these helpers rather than repeating range arithmetic.
 - Control metadata also carries semantic `unit` and `output` tags (for example `speed`/`midi-note`, `midi-velocity`/`midi-note`, or `bpm`/`transport`). These tags describe the WorldOfCake meaning and intended musical destination; they are not Rack or JUCE parameter IDs and do not replace host-specific output wiring.

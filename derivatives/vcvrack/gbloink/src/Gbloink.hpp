@@ -64,6 +64,9 @@ struct Gbloink : Module
     float lastSpeed[3] = {-1.f, -1.f, -1.f};
     float lastVelocity[3] = {-1.f, -1.f, -1.f};
     float lastNoteLength = -1.f;
+    // Raw 0..1 knob positions last converted; -1 forces the first conversion.
+    float lastSpeedPosition[3] = {-1.f, -1.f, -1.f};
+    float lastNoteLengthPosition = -1.f;
     int lastScaleIdx = -1;
     int lastPause = -1;
     int lastMute = -1;

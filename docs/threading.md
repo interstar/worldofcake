@@ -43,9 +43,9 @@ Haxe does **not** spawn threads. Threading is a host concern.
 
 ### 2.2 OpenFL — collapsed onto one thread
 
-Each `*Main.hx` follows the same loop:
+Every `*Main.hx` extends `worldofcake.ui.OpenFLAppBase`, which runs the same loop:
 
-- **`Timer(1)`** → `sequencer.advanceTime(0.001)` (simulation; historically named “audio” timer).
+- **`Timer(1)`** → `sequencer.advanceTime(elapsed)`, where `elapsed` is the real time since the previous tick (`haxe.Timer.stamp()`), capped at 0.25 s like the native `ControlThread`. The timer rarely fires every 1 ms; speed does not depend on how often it does.
 - **`ENTER_FRAME`** → `view.redraw(...)` when the model is dirty.
 - **Mouse/keyboard** → `World.handleMouse*` on the same main thread.
 - **`MonitorInstrument`** → traces MIDI events; there is no separate audio device thread.
@@ -57,7 +57,7 @@ OpenFL (single main thread)
   stage events   → input
 ```
 
-This is adequate for development and standalone preview. It is **not** a template for plugin-grade real-time hosts: the 1 ms timer is often not honoured by the OS, and heavy redraw can starve simulation.
+This is adequate for development and standalone preview. It is **not** a template for plugin-grade real-time hosts: simulation and redraw share one thread, so heavy redraw delays ticks (they then catch up in larger steps) and note timing is only as good as the timer.
 
 ### 2.3 Rack — three execution contexts
 
@@ -83,7 +83,7 @@ Timing policy (all Rack modules today):
 - Control wake cadence: ~60 Hz (`kControlPeriodSeconds`).
 - Step passed to the harness: the real time elapsed since the previous wake-up, measured by `ControlThread` (capped at 0.25 s). Models split it into their own physics steps (`maxStepSeconds`).
 
-See `derivatives/vcvrack/common/WocRackTiming.hpp` and `redundancy.md` § “Timing Policy”.
+See `derivatives/vcvrack/common/WocRackTiming.hpp` and `architecture.md`, *Time and speed*.
 
 ### 2.4 What is already shared vs host-specific
 
@@ -222,15 +222,9 @@ This is optional polish, not a blocker for other targets.
 
 Thread creation should stay in host adapters. Haxe should own **types, contracts, and snapshot construction** so C++, JS, and Java adapters do not duplicate field extraction logic.
 
-### 5.1 Shared timing module
+### 5.1 Shared timing (done)
 
-Add something like `worldofcake.WocTiming`:
-
-- `LOGICAL_STEP_SECONDS` (e.g. `0.001`)
-- Documented goal: **1 wall second ≈ 1 logical second** at default speeds unless the user changes speed params.
-- Hosts pass **elapsed wall time** as `delta` where possible, rather than assuming 1000 callbacks per second.
-
-Rack constants in `WocRackTiming.hpp` would align with this; OpenFL `AUDIO_INTERVAL` would reference the Haxe definition.
+Every host now passes **elapsed wall time** as `delta`, so 1 wall second = 1 logical second. `SequencerCore` splits long deltas into steps no larger than the model's `maxStepSeconds` (`SequencerCore.PHYSICS_STEP_SECONDS`, 1 ms, for collision-style models). See `architecture.md`, *Time and speed*.
 
 ### 5.2 Command and snapshot types in Haxe
 

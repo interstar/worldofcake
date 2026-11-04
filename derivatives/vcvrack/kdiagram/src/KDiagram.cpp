@@ -174,15 +174,17 @@ void KDiagram::send(int id, double v)
 }
 void KDiagram::process(const ProcessArgs& a)
 {
+    // Logarithmic knobs: converted to model units only when moved (see syncConvertedControlValue).
     for (int i = 0; i < static_cast<int>(KDiagram::kCursorCount); i++) {
         const auto* parameter = kSpeedParameters[i];
-        worldofcake::rack::syncControlValue(
-            worldofcake::metadata::kdiagram::denormalize(*parameter, params[SPEED_CURSOR1_PARAM + i].getValue()),
+        worldofcake::rack::syncConvertedControlValue(
+            params[SPEED_CURSOR1_PARAM + i].getValue(), lastSpeedPosition[i],
+            [parameter](float p) { return worldofcake::metadata::kdiagram::denormalize(*parameter, p); },
             lastSpeed[i], 1e-5, ControlIds::speedUid(i), [this](int id, double value) { send(id, value); });
     }
-    worldofcake::rack::syncControlValue(
-        worldofcake::metadata::kdiagram::denormalize(worldofcake::metadata::kdiagram::kNote_length,
-                                                     params[NOTE_LENGTH_PARAM].getValue()),
+    worldofcake::rack::syncConvertedControlValue(
+        params[NOTE_LENGTH_PARAM].getValue(), lastNoteLengthPosition,
+        [](float p) { return worldofcake::metadata::kdiagram::denormalize(worldofcake::metadata::kdiagram::kNote_length, p); },
         lastNoteLength, 1e-6, ControlIds::kNoteLength, [this](int id, double value) { send(id, value); });
     const int terminus = params[TERMINUS_PARAM].getValue() > 0.5f ? 1 : 0;
     worldofcake::rack::syncControlValueExact(terminus, lastTerminus, ControlIds::kTerminus,

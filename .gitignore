@@ -2,15 +2,20 @@
 # Generated code, one tree per target (see docs/APP_TARGETS.md).
 /generated/
 
-# WoC generator source is maintained by the project owner outside this repo.
-/laylagen/
+# The WoC EDN→code generator source (laylagen/) is part of this project and is
+# tracked. vendor/layla/worldofcake-laylagen.jar is its prebuilt form, so
+# consumers of the repo don't need Clojure to run generate.sh.
 
 # Maintainer-only notes (machine-specific paths and procedures).
 /docs/MAINTAINER.md
 
-# Local VCV Rack SDK caches and legacy per-module build outputs.
+# Fetched/cached externals (Rack SDK, JUCE, toolchains).
+/cache/
+
+# Local VCV Rack SDK and JUCE checkouts (fetched by the build scripts) and legacy per-module build outputs.
 /derivatives/Rack-SDK-*/
 /derivatives/Rack-SDK-*.zip
+/derivatives/JUCE-*/
 /derivatives/vcvrack/__pycache__/
 /derivatives/vcvrack/*/build/
 /derivatives/vcvrack/*/native/
@@ -36,3 +41,6 @@
 # Website: only the generated site/ output is ignored; template/ and content/ are source.
 /website/site/
 /website/__pycache__/
+
+# Tmp
+/tmp/

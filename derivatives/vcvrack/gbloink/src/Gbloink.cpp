@@ -315,18 +315,20 @@ void Gbloink::enqueueHostValue(int controlId, double value)
 
 void Gbloink::syncPanelToRunner()
 {
+    // Logarithmic knobs: converted to model units only when moved (see syncConvertedControlValue).
     for (int i = 0; i < 3; i++) {
         const auto send = [this](int id, double value) { enqueueHostValue(id, value); };
         const auto* speed = kSpeedParameters[static_cast<std::size_t>(i)];
-        worldofcake::rack::syncControlValue(
-            worldofcake::metadata::gbloink::denormalize(*speed, params[SPEED_BALL1_PARAM + i].getValue()),
+        worldofcake::rack::syncConvertedControlValue(
+            params[SPEED_BALL1_PARAM + i].getValue(), lastSpeedPosition[i],
+            [speed](float p) { return worldofcake::metadata::gbloink::denormalize(*speed, p); },
             lastSpeed[i], 1e-5, ControlIds::speedUid(i), send);
         worldofcake::rack::syncControlValue(params[VELOCITY_BALL1_PARAM + i].getValue(), lastVelocity[i], 0.5,
                                             ControlIds::noteVelocityUid(i), send);
     }
-    worldofcake::rack::syncControlValue(
-        worldofcake::metadata::gbloink::denormalize(worldofcake::metadata::gbloink::kNote_length,
-                                                    params[NOTE_LENGTH_PARAM].getValue()),
+    worldofcake::rack::syncConvertedControlValue(
+        params[NOTE_LENGTH_PARAM].getValue(), lastNoteLengthPosition,
+        [](float p) { return worldofcake::metadata::gbloink::denormalize(worldofcake::metadata::gbloink::kNote_length, p); },
         lastNoteLength, 1e-6, ControlIds::kNoteLength, [this](int id, double value) { enqueueHostValue(id, value); });
     const auto enqueueHost = [this](const worldofcake::bridge::ControlCommand& c) { runner->enqueueHostCommand(c); };
     worldofcake::rack::syncLifecycleLatch(params[PAUSE_PARAM].getValue(), lastPause, worldofcake::bridge::pauseCommand,

@@ -4,15 +4,15 @@
 ifndef WOC_MODULE
 $(error WOC_MODULE is required)
 endif
-ifndef WOC_HXML
-$(error WOC_HXML is required)
-endif
 ifndef WOC_RUNNER_CPP
 $(error WOC_RUNNER_CPP is required)
 endif
 
 PLUGIN_ROOT := $(CURDIR)
 WOC_REPO_ROOT := $(abspath $(PLUGIN_ROOT)/../../..)
+# The app's hxcpp build, generated from its metadata (generate.ps1 / generate.sh); paths in it
+# are relative to the repository root.
+WOC_HXML := generated/rack/haxe/$(WOC_MODULE).hxml
 
 ifeq ($(OS),Windows_NT)
 include $(PLUGIN_ROOT)/../common/platform-windows.mk
@@ -57,29 +57,16 @@ DISTRIBUTABLES += $(wildcard presets)
 
 HAXE ?= haxe
 WOC_SKIP_CODEGEN ?= 0
-VENV_ACTIVATE ?= $(HOME)/.main_python_venv/bin/activate
-PANEL_TITLE_SCRIPT := ../inject_panel_title.py
-PANEL_TITLE_CONFIG := ../panel_titles.json
-WOC_PANEL_TITLE ?= 1
-
-.PHONY: panel_title
-panel_title:
-ifeq ($(WOC_PANEL_TITLE),1)
-	@test -n "$(strip $(WOC_PANEL_SVG))" || (echo "WOC_PANEL_SVG is required when WOC_PANEL_TITLE=1" >&2; exit 1)
-	@test -f "$(PANEL_TITLE_SCRIPT)" || (echo "Missing panel title script: $(PANEL_TITLE_SCRIPT)" >&2; exit 1)
-	@/bin/bash -lc 'source "$(VENV_ACTIVATE)" && python "$(PANEL_TITLE_SCRIPT)" --module $(WOC_MODULE) --config "$(PANEL_TITLE_CONFIG)" --svg "$(WOC_PANEL_SVG)"'
-else
-	@true
-endif
 
 .PHONY: codegen
 ifeq ($(WOC_SKIP_CODEGEN),1)
 codegen:
 	@test -d "$(NATIVE)/obj/$(HXCPP_OBJDIR)" || (echo "Missing pre-generated hxcpp objects: $(NATIVE)/obj/$(HXCPP_OBJDIR)" >&2; exit 1)
 else
-codegen: panel_title
+codegen:
 	@test -n "$(strip $(HXCPP))" || (echo "hxcpp not found: install with  haxelib install hxcpp" >&2; exit 1)
-	cd "$(PLUGIN_ROOT)" && $(HAXE) $(WOC_HXML) -cpp "$(NATIVE)" $(HAXE_PLATFORM_FLAGS)
+	@test -f "$(WOC_REPO_ROOT)/$(WOC_HXML)" || (echo "Missing $(WOC_HXML): run generate.sh (or generate.ps1) first" >&2; exit 1)
+	cd "$(WOC_REPO_ROOT)" && $(HAXE) $(WOC_HXML) -cpp "$(NATIVE)" $(HAXE_PLATFORM_FLAGS)
 endif
 
 FLAGS += -fPIC

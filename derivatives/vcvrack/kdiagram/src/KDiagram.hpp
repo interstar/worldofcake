@@ -59,6 +59,9 @@ struct KDiagram : Module
     std::array<float, kCursorCount> lastSpeed = [] { std::array<float, kCursorCount> values{}; values.fill(-1.f); return values; }();
     float lastReset = 0, lastL = 0, lastR = 0;
     float lastNoteLength = -1;
+    // Raw 0..1 knob positions last converted; -1 forces the first conversion.
+    std::array<float, kCursorCount> lastSpeedPosition = [] { std::array<float, kCursorCount> values{}; values.fill(-1.f); return values; }();
+    float lastNoteLengthPosition = -1;
     int lastTerminus = -1;
     int lastPause = -1, lastCursor = -1, lastScaleIdx = -1;
     int baseMidiChannel = 1; // Internal event routing, restored from the Haxe snapshot.

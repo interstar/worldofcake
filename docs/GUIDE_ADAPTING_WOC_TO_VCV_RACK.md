@@ -28,11 +28,10 @@ Create a sibling of Gbloink, e.g. `derivatives/vcvrack/zewp/`:
 - `Makefile` — Rack build + hxcpp link (see §4).
 - `plugin.json` — unique plugin **slug** and module entry.
 - `src/` — only Rack glue (`plugin.cpp`, `YourModule.cpp`, …).
-- `haxe/` — small hxml that compiles the shared `worldofcake.bridge.*Harness` for the app.
 - `generated/<Slug>.svg` — the panel, **generated** from `apps/<app>/rack.edn` + `rack.layla`; `res/` only for extra assets.
 - hxcpp output is written under `build/vcvrack/<module>/<platform>/`; **do not hand-edit** generated C++; `clean` must delete the object directory when the Haxe graph changes.
 
-Hxml should include **`-cp`** to the shared tree, e.g. `-cp ../../../Source`, and to `bridge/haxe`. It should compile the app's harness class. Legacy direct-Haxe facades have been removed; new work should extend the harness path instead.
+The module has no hand-written hxml. The generator writes `generated/rack/haxe/<app>.hxml` from the app's metadata: `Source`, `bridge/haxe` and `generated/rack/haxe` on the classpath, compiling `worldofcake.bridge.<Name>Harness` (see *Haxe build files* in `BUILD_INSTRUCTIONS.md`). `plugin.mk` finds it from `WOC_MODULE`. Legacy direct-Haxe facades have been removed; new work should extend the harness path instead.
 
 ---
 
@@ -48,9 +47,9 @@ Each Rack module should use the shared runner boundary:
 
 When you add new core features, extend the Haxe model and harness first, then wire Rack params or widgets to runner commands.
 
-**`ISequencer` transport:** Prefer exposing `pause()`, `resume()`, and `reset()` through the harness/runner contract rather than ad-hoc target-only state. That matches the shared WoC contract and keeps OpenFL, Rack, and VST on the same semantics.
+**`ISequencer` transport:** Pause, mute and reset go through the runner's commands (`pauseCommand(bool)`, `muteCommand(bool)`, `resetCommand()` in `WorldOfCakeBridgeTypes.h`), which call the model's `setPaused`, `setMuted` and `reset()`. The model owns those flags; the Rack widget shows them from the visual snapshot rather than keeping target-only state. That keeps OpenFL, Rack, and VST on the same semantics.
 
-**`ISequencer` persistence:** Implement `exportStateJson()` / `importStateJson()` on the sequencer; the Rack module saves one string (e.g. under a `stateJson` key in `dataToJson`) and restores it in `dataFromJson`. The JSON shape is **app-defined** (include `"v"` when you evolve it). After `importStateJson`, align any **host-side** state with the model: e.g. reset your event-scheduler clock to `getLogicalTime()` (or equivalent from your API), zero physics catch-up accumulators if needed, and **push loaded flags into Rack `Param` widgets** (pause latch, scale selector) so the next `syncPanelToHaxeLocked()` does not clobber Haxe. **Gbloink** also keeps legacy load of `blocksJson` for older patches; new saves use `stateJson` (balls, pause, scale, logical time, blocks).
+**`ISequencer` persistence:** Implement `exportStateJson()` / `importStateJson()` on the sequencer; the Rack module saves one string (e.g. under a `stateJson` key in `dataToJson`) and restores it in `dataFromJson`. The JSON shape is **app-defined** (include `"v"` when you evolve it). State goes through the runner (`exportStateJson()` / `importStateJson()` on the `*ControlRunner`), never by touching the Haxe object from Rack threads. After an import, align any **host-side** state with the model: e.g. reset your event-scheduler clock to the model's logical time, and **push loaded values into Rack `Param`s** (scale selector, knobs) so the next parameter sync does not send stale values back to the model. **Gbloink** also keeps legacy load of `blocksJson` for older patches; new saves use `stateJson` (balls, pause, scale, logical time, blocks).
 
 ---
 
@@ -165,7 +164,7 @@ A full build may emit **many GCC warnings** from **hxcpp headers** (`-Wreorder`,
 1. Start from the current runner-based module shape, not the old direct-Haxe facade shape.
 2. Add or extend the app harness under `bridge/haxe/worldofcake/bridge/`.
 3. Add the app runner under `bridge/native/`, sharing `ControlThread` and queue types.
-4. Hxml `-cp` to `Source/` and `bridge/haxe`; `haxe` → verify `native/` generated.
+4. Generate (`generate.ps1 -App <app> -Target rack`), which writes the module's hxml; `haxe` → verify `native/` generated.
 5. Minimal `Module` that starts the runner and consumes snapshots/events; then add outputs, then full UI.
 6. Document jack semantics (`OUTPUTS.md`) and install path for the `.vcvplugin`.
 

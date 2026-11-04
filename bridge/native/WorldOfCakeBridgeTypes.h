@@ -380,5 +380,36 @@ namespace worldofcake
             std::vector<ZewpAgentSnapshot> agents;
             std::vector<ZewpBlockSnapshot> blocks;
         };
+
+        struct GalileoPendulumSnapshot
+        {
+            double x = 0.0, y = 0.0, anchorX = 0.0, anchorY = 0.0;
+            int colour = 0xffffff;
+        };
+
+        struct GalileoVisualSnapshot
+        {
+            std::uint64_t generation = 0;
+            bool modelReady = false;
+            std::uint64_t stateRevision = 0;
+            double logicalTime = 0.0;
+            bool paused = false;
+            bool muted = false;
+            int symmetry = 3;
+            int pendulumsPerSector = 16;
+            double cycleTime = 120.0;
+            int baseOscillations = 51;
+            double worldSize = 600.0;
+            double anchorRadius = 180.0;
+            double swingAmplitude = 102.0;
+            double bobRadius = 4.8;
+            bool showLines = true;
+            bool showGuides = true;
+            bool showTrails = true;
+            std::string colorPalette = "cyan";
+            /** symmetry(6) * pendulumsPerSector(24) = 144 maximum bobs. */
+            std::array<GalileoPendulumSnapshot, 144> pendulums{};
+            int pendulumCount = 0;
+        };
     } // namespace bridge
 } // namespace worldofcake

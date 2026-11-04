@@ -1,5 +1,13 @@
 # Consolidating WorldOfCake and Audio Applications
 
+> 2026-10-28: The current audio work deliberately supersedes the earlier
+> separate-framework / C++-only SandSonify simulation assumptions below.
+> Audio is an optional WorldOfCake capability; Haxe may run simulations and
+> publish native-owned snapshots to C++ DSP. See
+> [AUDIO_FRAMEWORK_IMPLEMENTATION.md](AUDIO_FRAMEWORK_IMPLEMENTATION.md) for
+> the agreed contracts, implementation status and remaining work. Historical
+> inventory and earlier decisions below are retained as context.
+
 Status: **definitive architectural guide and source inventory**, updated 26 August 2026. The shared native-runner audit and five-app Layla/OpenFL migration are complete. The previews are in a cross-app sizing, coordinate, interaction, and semantic-widget refinement pass before Windows Rack modernization.
 
 This report considers how WorldOfCake, SandSonify, and future experimental musical applications can share implementations across web, VST3/standalone, VCV Rack, and later targets. It is based on the current Haxe/OpenFL WorldOfCake sources, the existing hxcpp-based Rack derivatives, and the C++/JUCE SandSonify implementation.
@@ -946,7 +954,7 @@ The first concrete WorldOfCake-owned generator now exists. Its boundaries are:
 
 - `layouts/openfl/gbloink.layla` owns only hierarchy, semantic IDs, hints, and ratios;
 - `layouts/openfl/gbloink.edn` owns non-spatial component facts such as UIDs, slider ranges/defaults/orientation/colours, generated class names, and playfield-local dimensions;
-- `laylagen/` calls the canonical `layla.core/parse-intent`, validates the target configuration, derives deterministic geometry, and renders ordinary Haxe source in memory;
+- the generator calls the canonical `layla.core/parse-intent`, validates the target configuration, derives deterministic geometry, and renders ordinary Haxe source in memory;
 - `Source/generated/gbloink/` contains replaceable generated layout constants, component construction, and an inspectable geometry EDN file;
 - maintained Gbloink code owns drawing, interaction, sequencer behaviour, and the established WorldOfCake widgets.
 

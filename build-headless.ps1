@@ -4,40 +4,37 @@ param(
     [string] $Target = "all"
 )
 
+# Runs every Haxe headless test under hxml/tests: the --interp suites in the interpreter, and the
+# -cpp suites compiled with hxcpp (MSVC) and then run. Generate first (they use generated/openfl).
+
 $ErrorActionPreference = "Stop"
 $repoRoot = $PSScriptRoot
+$suites = Get-ChildItem -LiteralPath (Join-Path $repoRoot "hxml\tests") -Filter "*.hxml" | Sort-Object Name
+
+function Get-HxmlValue([string]$hxmlPath, [string]$flag) {
+    foreach ($line in Get-Content -LiteralPath $hxmlPath) {
+        if ($line -match "^\s*$([regex]::Escape($flag))\s+(\S+)") { return $Matches[1] }
+    }
+    return $null
+}
 
 function Invoke-HaxeInterpreterTests {
     Push-Location $repoRoot
     try {
-        & haxe "hxml/tests/test-gbloink-headless.hxml"
-        if ($LASTEXITCODE -ne 0) {
-            throw "Haxe interpreter tests failed with exit code $LASTEXITCODE"
+        foreach ($suite in $suites | Where-Object { Select-String -LiteralPath $_.FullName -Pattern '^\s*--interp' -Quiet }) {
+            Write-Host "--- $($suite.Name) ---"
+            & haxe "hxml/tests/$($suite.Name)"
+            if ($LASTEXITCODE -ne 0) { throw "$($suite.Name) failed with exit code $LASTEXITCODE" }
         }
-        & haxe "hxml/tests/test-timeslider-headless.hxml"
-        if ($LASTEXITCODE -ne 0) {
-            throw "TimeSlider interpreter tests failed with exit code $LASTEXITCODE"
-        }
-        & haxe "hxml/tests/test-tileland-headless.hxml"
-        if ($LASTEXITCODE -ne 0) {
-            throw "TileLand interpreter tests failed with exit code $LASTEXITCODE"
-        }
-        & haxe "hxml/tests/test-kdiagram-headless.hxml"
-        if ($LASTEXITCODE -ne 0) { throw "K-Diag interpreter tests failed with exit code $LASTEXITCODE" }
-        & haxe "hxml/tests/test-zewp-headless.hxml"
-        if ($LASTEXITCODE -ne 0) { throw "Zewp interpreter tests failed with exit code $LASTEXITCODE" }
-        & haxe "hxml/tests/test-sequencer-core-status-headless.hxml"
-        if ($LASTEXITCODE -ne 0) { throw "SequencerCore status tests failed with exit code $LASTEXITCODE" }
-        & haxe "hxml/tests/test-realtime-headless.hxml"
-        if ($LASTEXITCODE -ne 0) { throw "Real-time consistency tests failed with exit code $LASTEXITCODE" }
 
         $goldenpondRoot = if ($env:GOLDENPOND_ROOT) { $env:GOLDENPOND_ROOT } else { Join-Path (Split-Path $repoRoot -Parent) 'goldenpond\goldenpond' }
         $goldenpondSource = Join-Path $goldenpondRoot 'current\haxe\src\goldenpond'
-        if (Test-Path -LiteralPath $goldenpondSource) {
+        # Goldenpond needs its own (external) library checkout; WOC_GOLDENPOND=off skips it.
+        if ($env:WOC_GOLDENPOND -ne 'off' -and (Test-Path -LiteralPath $goldenpondSource)) {
             & haxe --interp -cp (Join-Path $repoRoot 'Source') -cp (Join-Path $repoRoot 'generated\openfl\haxe') -cp $goldenpondSource --main test.TestGoldenpondScoreCompiler
             if ($LASTEXITCODE -ne 0) { throw "Goldenpond compiler test failed with exit code $LASTEXITCODE" }
         } else {
-            Write-Warning "Goldenpond source not found at $goldenpondSource; skipping Goldenpond app/test."
+            Write-Warning "Skipping the Goldenpond compiler test (no checkout at $goldenpondSource, or WOC_GOLDENPOND=off)."
         }
     }
     finally {
@@ -46,52 +43,30 @@ function Invoke-HaxeInterpreterTests {
 }
 
 function Invoke-HxcppNativeTests {
-    $vcvars = "C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat"
-    if (-not (Test-Path -LiteralPath $vcvars)) {
-        throw "Visual Studio x64 environment script not found: $vcvars"
+    # Visual Studio 2022 (any edition) with the C++ workload.
+    $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
+    if (-not (Test-Path -LiteralPath $vswhere)) { throw "Visual Studio 2022 is not installed (no vswhere.exe)" }
+    $vsRoot = & $vswhere -latest -version "[17.0,18.0)" -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+    $vcvars = if ($vsRoot) { Join-Path $vsRoot "VC\Auxiliary\Build\vcvars64.bat" }
+    if (-not $vcvars -or -not (Test-Path -LiteralPath $vcvars)) {
+        throw "Visual Studio 2022 with the C++ (x64) tools is not installed"
     }
 
     Push-Location $repoRoot
     try {
-        # Use a full path: cmd does not search the current directory when
-        # NoDefaultCurrentDirectoryInExePath is set.
-        & cmd.exe /d /c "`"$(Join-Path $repoRoot 'build-headless-native.cmd')`""
-        if ($LASTEXITCODE -ne 0) {
-            throw "hxcpp native build failed with exit code $LASTEXITCODE"
-        }
+        foreach ($suite in $suites | Where-Object { Get-HxmlValue $_.FullName '-cpp' }) {
+            Write-Host "--- $($suite.Name) ---"
+            # NO_AUTO_MSVC: hxcpp's own Visual Studio detection loses the compiler environment here.
+            & cmd.exe /d /c "call `"$vcvars`" && haxe hxml/tests/$($suite.Name) -D NO_AUTO_MSVC -D HXCPP_M64"
+            if ($LASTEXITCODE -ne 0) { throw "$($suite.Name) failed to build (exit code $LASTEXITCODE)" }
 
-        $testExe = Join-Path $repoRoot "build\headless-gbloink\TestGbloinkHeadless.exe"
-        if (-not (Test-Path -LiteralPath $testExe)) {
-            throw "Native test executable was not produced: $testExe"
+            # hxcpp names the executable after the main class.
+            $main = (Get-HxmlValue $suite.FullName '-main').Split('.')[-1]
+            $exe = Join-Path $repoRoot ((Get-HxmlValue $suite.FullName '-cpp') + "\$main.exe")
+            if (-not (Test-Path -LiteralPath $exe)) { throw "$($suite.Name) produced no executable: $exe" }
+            & $exe
+            if ($LASTEXITCODE -ne 0) { throw "$($suite.Name) failed with exit code $LASTEXITCODE" }
         }
-        & $testExe
-        if ($LASTEXITCODE -ne 0) {
-            throw "Native Gbloink tests failed with exit code $LASTEXITCODE"
-        }
-        $timeSliderExe = Join-Path $repoRoot "build\headless-timeslider\TestTimeSliderHeadless.exe"
-        if (-not (Test-Path -LiteralPath $timeSliderExe)) {
-            throw "Native TimeSlider test executable was not produced: $timeSliderExe"
-        }
-        & $timeSliderExe
-        if ($LASTEXITCODE -ne 0) {
-            throw "Native TimeSlider tests failed with exit code $LASTEXITCODE"
-        }
-        $tileLandExe = Join-Path $repoRoot "build\headless-tileland\TestTileLandHeadless.exe"
-        if (-not (Test-Path -LiteralPath $tileLandExe)) {
-            throw "Native TileLand test executable was not produced: $tileLandExe"
-        }
-        & $tileLandExe
-        if ($LASTEXITCODE -ne 0) {
-            throw "Native TileLand tests failed with exit code $LASTEXITCODE"
-        }
-        $kdiagExe = Join-Path $repoRoot "build\headless-kdiagram\TestKDiagramHeadless.exe"
-        if (-not (Test-Path -LiteralPath $kdiagExe)) { throw "Native K-Diag test executable was not produced: $kdiagExe" }
-        & $kdiagExe
-        if ($LASTEXITCODE -ne 0) { throw "Native K-Diag tests failed with exit code $LASTEXITCODE" }
-        $zewpExe=Join-Path $repoRoot "build\headless-zewp\TestZewpHeadless.exe"
-        if(-not(Test-Path -LiteralPath $zewpExe)){throw "Native Zewp executable missing: $zewpExe"}
-        & $zewpExe
-        if($LASTEXITCODE-ne 0){throw "Native Zewp tests failed: $LASTEXITCODE"}
     }
     finally {
         Pop-Location

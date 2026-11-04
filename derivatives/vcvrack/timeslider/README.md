@@ -23,5 +23,5 @@ Rack 2 on Linux installs to `~/.local/share/Rack2/plugins/<slug>/`. After upgrad
 
 ## Haxe
 
-- `haxe/timeslider.hxml` compiles `worldofcake.bridge.TimeSliderHarness` with `-cp` to shared `Source/` and `bridge/haxe`.
+- The generated `generated/rack/haxe/timeslider.hxml` compiles `worldofcake.bridge.TimeSliderHarness` against shared `Source/`, `bridge/haxe` and the Rack generated tree.
 - C++ must call `__hxcpp_lib_main()` once (`plugin.cpp`) before any harness use.

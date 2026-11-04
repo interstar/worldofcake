@@ -25,6 +25,31 @@ Every build therefore has two stages:
 
 Generate before compiling whenever `apps/` changes, after pulling, or when in doubt; it is deterministic and quick. A target's build never reads another target's generated tree. Saved state (Rack patches, VST/DAW projects) belongs to the target that wrote it and is not portable between targets with different model shapes.
 
+## Build everything
+
+One script per platform builds every output from a fresh clone, in the same order: check prerequisites, install the pinned haxelibs if missing, clean, generate and check the generated tree, run the C++ unit tests and every Haxe headless suite (`hxml/tests/`, interpreted and native), build the OpenFL apps and the web previews, then build and package every Rack module. On Windows it then builds the JUCE VST3 and standalone plugins.
+
+```powershell
+.\rebuild_all_windows.ps1                 # add -InstallRack to install the Rack plugins too
+```
+
+```bash
+./rebuild_all_linux.sh                    # also installs the Rack plugins into ~/.local/share/Rack2
+```
+
+Install these once; the scripts check for them and stop with a list of what is missing:
+
+| | Windows | Linux |
+| --- | --- | --- |
+| Generator | Java 11+ | Java 11+ |
+| Haxe | Haxe 4.3.x with haxelib, Git | Haxe 4.3.x with haxelib set up, Neko |
+| Native | Visual Studio 2022 (any edition) with the C++ workload; MSYS2 with `pacman -S --needed make zstd jq mingw-w64-x86_64-gcc` (`MSYS2_ROOT` if not `C:\msys64`) | g++, make, curl, unzip, jq, zstd, tar, xxd |
+| Web previews | Python 3 (`py` or `python`) | Python 3 |
+
+The scripts fetch the rest into gitignored places when missing: hxcpp 4.3.2, lime 8.1.3 and openfl 9.3.4 (`haxelib install`), the pinned Rack SDK into `derivatives/Rack-SDK-*` (checksum verified), and on Windows JUCE 8.0.15 into `derivatives/JUCE-8.0.15` (or set `WOC_JUCE_DIR` / `-JuceDir` to use your own checkout).
+
+They cover everything in this repository and nothing that needs another development checkout: the generator is the vendored JAR, so no Layla checkout is used; Goldenpond needs its own library checkout, so the scripts set `WOC_GOLDENPOND=off` and skip it. Every script that looks for the Goldenpond checkout (`build-headless.ps1`, the Rack aggregate scripts, `website/make.py`) honours `WOC_GOLDENPOND=off`.
+
 ## Supported Rack modules
 
 - `gbloink`
@@ -34,11 +59,11 @@ Generate before compiling whenever `apps/` changes, after pulling, or when in do
 - `timeslider`
 - `zewp`
 
-Goldenpond depends on its adjacent source checkout. The aggregate build scripts skip it with a warning when that checkout is unavailable.
+Goldenpond depends on its adjacent source checkout. The aggregate build scripts skip it with a warning when that checkout is unavailable, or when `WOC_GOLDENPOND=off`.
 
 ## Build-system structure
 
-Every module has a small declarative Makefile under `derivatives/vcvrack/<module>/Makefile`. It identifies the module, its Haxe build file, native runner, and generated panel resources.
+Every module has a small declarative Makefile under `derivatives/vcvrack/<module>/Makefile`. It identifies the module, its native runner, and generated panel resources. Its Haxe build file is the generated `generated/rack/haxe/<module>.hxml` (see [Haxe build files](#haxe-build-files)), which `plugin.mk` finds from `WOC_MODULE`.
 
 Shared build behavior lives in:
 
@@ -78,6 +103,7 @@ The generator renders each app/target pair into that target's tree:
 
 ```text
 generated/<target>/haxe/generated/<app>/                 Haxe layout, composition, control IDs (and app-specific model data)
+generated/{juce,rack}/haxe/<app>.hxml                    the app's hxcpp build (see below)
 generated/<target>/native/worldofcake/generated/<app>/   C++ control IDs and control metadata
 generated/juce/native/worldofcake/generated/juce/<app>/  JUCE panel geometry (LayoutGenerated.h)
 generated/rack/native/worldofcake/generated/rack/<app>/  Rack layout and output-socket headers
@@ -100,16 +126,27 @@ Generate with the bundled generator JAR (requires Java 11+; no Layla or Clojure 
 ./generate.sh all rack --check
 ```
 
-Each call runs `java -jar vendor/layla/worldofcake-laylagen.jar --app apps/<app> --target <target> ...`. `run-laylagen.ps1` takes the same `-App`/`-Target` arguments but runs the generator from its Clojure source (for generator development), and `-Task test` runs the generator's own tests.
+Each call runs the generator from the JAR (`java -cp vendor/layla/worldofcake-laylagen.jar clojure.main -m worldofcake.laylagen.main --app apps/<app> --target <target> ...`, plus the Rack layout and metadata generators for `rack`). `generate.ps1 -Classpath <cp>` runs the same steps with another generator classpath; normal use never needs it.
 
 Generation is separate from compilation. A routine native rebuild does not modify generated files, and generated files are gitignored build output that must not be edited by hand.
 
-## Native metadata regression test
+### Haxe build files
 
-Compile and run the parameter conversion test on Windows (against the Rack tree, which it was written for):
+The JUCE and Rack builds compile each app's Haxe harness with hxcpp from a generated `.hxml`, `generated/juce/haxe/<app>.hxml` or `generated/rack/haxe/<app>.hxml`. Nothing under `derivatives/` holds an `.hxml`; there is one source, the app's metadata. Each file puts `bridge/haxe`, `Source` and that target's `generated/<target>/haxe` on the classpath, sets `HXCPP_M64` and `HXCPP_LINK_STATIC`, and names the harness class.
+
+- **Harness class**: by convention `worldofcake.bridge.<Name>Harness`, where `<Name>` is `:composition-class` without `CompositionGenerated` (`ZewpCompositionGenerated` → `ZewpHarness`). An app whose harness breaks that convention sets `:harness-class` in `:application`.
+- **App libraries**: `:haxe-classpaths` in `:application` adds the app's own Haxe libraries, relative to the repository root. Goldenpond uses it for the sibling Goldenpond checkout (`../goldenpond/goldenpond/current/haxe/src/goldenpond`).
+- **Paths are relative to the repository root**, so haxe runs from there: `haxe generated/rack/haxe/zewp.hxml -cpp <output>`. The build wrappers (`plugin.mk`, `build-rack-windows.ps1`, `derivatives/juce/build-windows.ps1`) do this and stop with "run generate first" if the file is missing.
+- OpenFL builds through Lime's `project-<app>.xml`, so the `openfl` target gets no `.hxml`.
+
+To change a harness build, change the app's metadata (or, for something every app needs, the generator) and regenerate.
+
+## Native C++ unit tests
+
+`bridge/native/tests/*_test.cpp` are plain C++ (control metadata conversion, coordinates, the note output scheduler). The build-everything scripts compile and run each one; by hand on Windows (the metadata test reads the Rack tree):
 
 ```powershell
-& 'C:\msys64\mingw64\bin\g++.exe' -std=c++11 -I bridge/native -I generated/rack/native bridge/native/tests/WorldOfCakeControlMetadata_test.cpp -o "$env:TEMP\woc-control-metadata-test.exe"
+& 'C:\msys64\mingw64\bin\g++.exe' -std=c++17 -I bridge/native -I generated/rack/native bridge/native/tests/WorldOfCakeControlMetadata_test.cpp -o "$env:TEMP\woc-control-metadata-test.exe"
 & "$env:TEMP\woc-control-metadata-test.exe"
 ```
 
@@ -122,7 +159,10 @@ Both compile against `generated/openfl/`. Generate first, then:
 .\run-openfl-preview.ps1 -App timeslider              # build and run one app
 .\run-openfl-preview.ps1 -App timeslider -BuildOnly   # build only
 .\build-headless.ps1 -Target interp                   # Haxe model tests (interpreter)
+.\build-headless.ps1                                  # interpreter and native (hxcpp/MSVC) suites
 ```
+
+`build-headless.ps1` runs every suite under `hxml/tests/`: those with `--interp` in the interpreter, those with `-cpp` compiled and then run. A new suite needs only its `.hxml`.
 
 `derivatives/openfl/project-<app>.xml` puts `Source` and `generated/openfl/haxe` on the classpath. All OpenFL apps share `derivatives/openfl/Export/windows/bin`; close a running preview before rebuilding, or the build fails copying `lime.ndll`.
 
@@ -145,16 +185,9 @@ The rest of this section and the Linux section describe the Rack modules. Each m
 - hxcpp 4.3.2
 - MSYS2 MinGW64 with GCC 16.2
 
-Expected paths on the verified workstation:
+Expected locations: Haxe on `PATH`, MSYS2 at `C:\msys64` (or `MSYS2_ROOT`), and the SDK at `derivatives\Rack-SDK-2.6.4-win-x64\Rack-SDK`, which `build-rack-windows.ps1` downloads and checksums when missing.
 
-```text
-C:\Program Files\VCV\Rack2Free\Rack.exe
-C:\HaxeToolkit\haxe\haxe.exe
-C:\msys64\msys2_shell.cmd
-derivatives\Rack-SDK-2.6.4-win-x64\Rack-SDK
-```
-
-The local hxcpp 4.3.2 `mingw-toolchain.xml` contains the required GCC 16 compatibility adjustment: `__STRICT_ANSI__` is restored after hxcpp's legacy undefinition. Re-evaluate this local compatibility change after upgrading hxcpp or GCC.
+Stock hxcpp 4.3.2 works with GCC 16. Its MinGW toolchain pairs `-std=c++11` with `-U__STRICT_ANSI__`, which GCC 16's libstdc++ rejects, so the Windows Rack build passes `-D HXCPP_NO_CPP11` (`common/platform-windows.mk`, `build-rack-windows.ps1`): hxcpp then adds no `-std` flag and GCC uses its default GNU dialect, as hxcpp already does on Linux. No local edit to hxcpp is needed.
 
 ### Why Windows uses a wrapper
 
@@ -306,7 +339,7 @@ For full runtime verification:
 
 - Haxe and hxcpp available on `PATH`
 - GNU Make and a C++ compiler
-- Rack SDK 2.6.6 at `derivatives/Rack-SDK-2.6.6-lin-x64/Rack-SDK`, or an explicit `RACK_DIR`
+- Rack SDK 2.6.6 at `derivatives/Rack-SDK-2.6.6-lin-x64/Rack-SDK` (`build_module.sh` downloads and checksums it when missing), or an explicit `RACK_DIR`
 - `tar`, `zstd`, `jq`, and standard Unix build tools
 
 Unlike Windows, the Linux Make invocation can run Haxe/hxcpp directly because Haxe, haxelib, Make, and the compiler share the same environment.
@@ -348,7 +381,7 @@ Rack SDK paths should not contain spaces because Rack's GNU Make build files are
 ./derivatives/vcvrack/build_all.sh clean install
 ```
 
-The aggregate script builds modules sequentially and includes Goldenpond when its source checkout is available.
+The aggregate script builds modules sequentially and includes Goldenpond when its source checkout is available (and `WOC_GOLDENPOND` is not `off`).
 
 ### Build, install, and refresh extracted Linux plugins
 
@@ -447,19 +480,21 @@ The WorldOfCake JUCE work is under `derivatives/juce`. Its architecture and stag
 
 The current machine has been verified with:
 
-- Visual Studio 2022 Community and the MSVC 14.38 x64 toolchain;
+- Visual Studio 2022 Community and the MSVC 14.38 x64 toolchain (the wrapper finds any 2022 edition with the C++ workload through `vswhere`);
 - Visual Studio's bundled CMake 3.27;
 - Haxe 4.3.6 and hxcpp 4.3.2;
-- JUCE 8.0.15 at `G:\PRODUCTION\MUSIC\music-software\falling sand 2026\sandsonify-vst\JUCE`.
+- JUCE 8.0.15.
 
-The JUCE checkout is supplied as a build parameter rather than copied into or hard-coded by CMake. The wrapper's default points at the verified checkout above; override `-JuceDir` when moving the project or using another JUCE checkout.
+The JUCE checkout is a build parameter, not copied into or hard-coded by CMake: `-JuceDir`, else `$env:WOC_JUCE_DIR`, else the wrapper clones JUCE 8.0.15 into `derivatives\JUCE-8.0.15` (gitignored) on first use.
 
 The plugins compile against `generated/juce/`. The `juce` target `:extends` `openfl`, so a VST is the OpenFL panel unless `apps/<app>/juce.edn` says otherwise. From the WorldOfCake root in PowerShell:
 
 ```powershell
 .\generate.ps1 -App all -Target juce
-.\derivatives\juce\build-windows.ps1 -Config Release
+.\derivatives\juce\build-windows.ps1 -Plugin Zewp -Config Release   # WorldOfCakeZewp_All: VST3 and standalone
 ```
+
+`-Target` defaults to the plugin's `WorldOfCake<Plugin>_All`; pass e.g. `WorldOfCakeZewp_VST3` for one format.
 
 To use another JUCE checkout:
 
@@ -467,7 +502,7 @@ To use another JUCE checkout:
 .\derivatives\juce\build-windows.ps1 -Config Release -JuceDir 'D:\SDKs\JUCE'
 ```
 
-The wrapper supports `Gbloink`, `TimeSliders`, `Goldenpond`, and `KDiagram`:
+The wrapper supports `Gbloink`, `TimeSliders`, `Goldenpond`, `KDiagram`, and `Zewp`:
 
 The generated `Mute output` control is separate from `Pause`. Mute suppresses emitted MIDI while the WorldOfCake model and, for Goldenpond, DAW-synchronised transport continue advancing. Pause changes the model state. Both controls are defined in Layla/EDN and adapters must consume their generated IDs and geometry.
 
@@ -476,14 +511,15 @@ The generated `Mute output` control is separate from `Pause`. Mute suppresses em
 .\derivatives\juce\build-windows.ps1 -Plugin TimeSliders -Target WorldOfCakeTimeSliders_VST3 -Config Release
 .\derivatives\juce\build-windows.ps1 -Plugin Goldenpond -Target WorldOfCakeGoldenpond_VST3 -Config Release
 .\derivatives\juce\build-windows.ps1 -Plugin KDiagram -Target WorldOfCakeKDiagram_VST3 -Config Release
+.\derivatives\juce\build-windows.ps1 -Plugin Zewp -Target WorldOfCakeZewp_VST3 -Config Release
 ```
 
 The wrapper:
 
-1. locates hxcpp through `haxelib`;
+1. locates hxcpp through `haxelib`, Visual Studio through `vswhere`, and JUCE as above;
 2. enters the Visual Studio x64 developer environment;
-3. compiles the plugin's Haxe bridge (`derivatives/juce/<plugin>/haxe/<app>.hxml`, with `generated/juce/haxe` on the classpath) and the hxcpp runtime with MSVC;
-4. configures the JUCE CMake project, with `generated/juce/native` on the include path; and
+3. compiles the plugin's Haxe bridge (the generated `generated/juce/haxe/<app>.hxml`, run from the repository root; see [Haxe build files](#haxe-build-files)) and the hxcpp runtime with MSVC;
+4. configures the JUCE CMake project, with `generated/juce/native` on the include path and that plugin's hxcpp objects for this configuration (other plugins keep what an earlier run cached; a plugin never built has none and only fails if it is itself built); and
 5. builds both VST3 and standalone products.
 
 `-D NO_AUTO_MSVC` is intentional. hxcpp 4.3.2's automatic Visual Studio setup loses the usable compiler environment on this machine. The wrapper establishes that environment explicitly. It also normalizes duplicate `Path`/`PATH` entries because MSBuild otherwise fails before compiler identification.
@@ -496,6 +532,7 @@ build/juce/cmake-vs2022/WorldOfCakeGbloink_artefacts/Release/Standalone/WorldOfC
 build/juce/cmake-vs2022/WorldOfCakeTimeSliders_artefacts/Release/VST3/WorldOfCake TimeSliders.vst3
 build/juce/cmake-vs2022/WorldOfCakeGoldenpond_artefacts/Release/VST3/WorldOfCake Goldenpond.vst3
 build/juce/cmake-vs2022/WorldOfCakeKDiagram_artefacts/Release/VST3/WorldOfCake K-Diagram.vst3
+build/juce/cmake-vs2022/WorldOfCakeZewp_artefacts/Release/VST3/WorldOfCake Zewp.vst3
 ```
 
 The `.vst3` item is a bundle directory. Copy the whole directory, not only the binary inside it. A normal system-wide VST3 location is:
@@ -531,7 +568,8 @@ The native editor reads only published visual snapshots and sends commands throu
 Run the native note scheduler regression test after changing timing or MIDI code (plain C++, also available as the `NoteOutputSchedulerTest` CMake target):
 
 ```powershell
-cmd /c '"C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat" && cl /nologo /std:c++17 /EHsc /W4 /Ibridge\native bridge\native\tests\NoteOutputScheduler_test.cpp /Fe:build\NoteOutputScheduler_test.exe /Fo:build\ && build\NoteOutputScheduler_test.exe'
+& 'C:\msys64\mingw64\bin\g++.exe' -std=c++17 -I bridge/native bridge/native/tests/NoteOutputScheduler_test.cpp -o "$env:TEMP\note-output-scheduler-test.exe"
+& "$env:TEMP\note-output-scheduler-test.exe"
 ```
 
 The remaining first-milestone validation is host-side: scan in FL Studio, test MIDI routing and transport changes, save/reload a project, and stress multiple plug-in instances. Steinberg validator/pluginval are not yet part of the wrapper.

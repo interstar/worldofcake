@@ -22,4 +22,4 @@ make
 
 ## Haxe
 
-`haxe/kdiagram.hxml` compiles `worldofcake.bridge.KDiagramHarness` with `-cp ../../../Source` and `-cp ../../../bridge/haxe`.
+The generated `generated/rack/haxe/kdiagram.hxml` compiles `worldofcake.bridge.KDiagramHarness` against `Source/`, `bridge/haxe` and the Rack generated tree.

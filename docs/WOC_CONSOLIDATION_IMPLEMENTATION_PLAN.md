@@ -40,7 +40,7 @@ The governing constraints are:
 - The Rack and VST audio callbacks do not call Haxe, allocate Haxe objects, acquire a GUI/Haxe mutex, or invoke hxcpp garbage collection.
 - Target shells remain target-specific. Rack uses Rack widgets, JUCE uses JUCE components, and OpenFL uses WorldOfCake/OpenFL components.
 - Layla describes layout composition. Companion configuration describes widget classes, parameters, ports, labels, styling, and target bindings.
-- Layla generators belong in the WorldOfCake project, under `laylagen/`; generic Layla remains target-neutral.
+- The WorldOfCake generator is WorldOfCake-specific and generic Layla remains target-neutral. The generator source lives in this repository under `laylagen/` (only generic Layla is an external checkout) and is vendored as `vendor/layla/worldofcake-laylagen.jar`.
 - Generated files are deterministic, visibly generated, and never hand-edited.
 - Existing OpenFL implementations remain the UI/behaviour reference. Current Rack implementations are native-host targets, with older direct-Haxe Rack notes retained only as historical reference.
 
@@ -81,9 +81,7 @@ worldofcake/
     rack/                    Rack-specific Layla sources where appropriate
     juce/                    JUCE-specific sources only where composition differs
     config/                  non-spatial component and binding data
-  laylagen/
-    src/                     WorldOfCake-owned generators
-    test/                    IR/geometry/golden-file tests
+  vendor/layla/              the generator JAR (Layla parser + WorldOfCake generators)
   generated/
     openfl/
     rack/
@@ -276,7 +274,7 @@ It must not restate Layla's hierarchy or weights.
 
 ### 7.3 Implement the project-owned generator
 
-Create `worldofcake/laylagen/`. Consume `layla.core/parse-intent` and implement an observable pipeline:
+Write a WorldOfCake-owned generator. Consume `layla.core/parse-intent` and implement an observable pipeline:
 
 ```text
 Layla -> normalized IR -> target validation -> geometry
@@ -538,9 +536,10 @@ layouts/rack/<app>.layla + layouts/rack/<app>.edn
        bridge/native/worldofcake/generated/rack/<app>/...RackLayoutGenerated.h
 ```
 
-`laylagen/` is maintained generator source, including tests and the Java
-launcher/package entry point. `layouts/openfl/` and `layouts/rack/` are
-maintained authored inputs. Generated Haxe, C++, SVG, native build output,
+The generator source lives in this repository under `laylagen/` (only the
+generic Layla language is an external checkout); `vendor/layla/` carries its
+prebuilt JAR. `apps/` (and `layouts/` for apps not yet
+migrated) are maintained authored inputs. Generated Haxe, C++, SVG, native build output,
 packages, and local Rack installations are derived artifacts.
 
 All five current Rack modules now have Rack Layla/EDN variants. These variants

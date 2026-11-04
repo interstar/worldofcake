@@ -5,13 +5,14 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 PLUGIN_DIR="${WOC_RACK_PLUGIN_DIR:-$HOME/.local/share/Rack2/plugins-lin-x64}"
 
-MODULES=(gbloink timeslider kdiagram tileland zewp)
+MODULES=(gbloink timeslider kdiagram tileland zewp galileo)
 PLUGIN_NAMES=(
   WorldOfCake-Gbloink
   WorldOfCake-TimeSlider
   WorldOfCake-KDiagram
   WorldOfCake-TileLand
   WorldOfCake-Zewp
+  WorldOfCake-Galileo
 )
 PLUGIN_PACKAGES=(
   WorldOfCake-Gbloink-2.0.1-lin-x64.vcvplugin
@@ -19,9 +20,11 @@ PLUGIN_PACKAGES=(
   WorldOfCake-KDiagram-2.0.0-lin-x64.vcvplugin
   WorldOfCake-TileLand-2.0.2-lin-x64.vcvplugin
   WorldOfCake-Zewp-2.0.0-lin-x64.vcvplugin
+  WorldOfCake-Galileo-2.0.0-lin-x64.vcvplugin
 )
 GOLDENPOND_ROOT="${GOLDENPOND_ROOT:-$ROOT/../../../goldenpond/goldenpond}"
-if [[ -d "$GOLDENPOND_ROOT/current/haxe/src/goldenpond" ]]; then
+# Goldenpond needs its own (external) library checkout; WOC_GOLDENPOND=off skips it.
+if [[ "${WOC_GOLDENPOND:-}" != off && -d "$GOLDENPOND_ROOT/current/haxe/src/goldenpond" ]]; then
   MODULES+=(goldenpond)
   PLUGIN_NAMES+=(WorldOfCake-Goldenpond)
   PLUGIN_PACKAGES+=(WorldOfCake-Goldenpond-2.0.0-lin-x64.vcvplugin)

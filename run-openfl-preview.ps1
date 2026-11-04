@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('gbloink', 'timeslider', 'goldenpond', 'kdiagram', 'tileland', 'zewp')]
+    [ValidateSet('gbloink', 'timeslider', 'goldenpond', 'kdiagram', 'tileland', 'zewp', 'quantum', 'sandsonify')]
     [string]$App,
     [switch]$BuildOnly,
     [ValidateSet('debug', 'release')]
@@ -9,6 +9,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $repoRoot = $PSScriptRoot
+$env:WOC_NATIVE_INCLUDE = Join-Path $repoRoot 'bridge\native'
 $projectFile = Join-Path $repoRoot "derivatives\openfl\project-$App.xml"
 if (-not (Test-Path -LiteralPath $projectFile)) {
     throw "No standalone OpenFL preview has been migrated for '$App'."

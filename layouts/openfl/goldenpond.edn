@@ -6,7 +6,9 @@
                :sequencer-class "GoldenpondSequencer"
                :view-class "GoldenpondView"
                :composition-class "GoldenpondCompositionGenerated"
-               :layout-class "GoldenpondLayoutGenerated"}
+               :layout-class "GoldenpondLayoutGenerated"
+               ;; The Goldenpond library, a sibling checkout (as in project-goldenpond.xml).
+               :haxe-classpaths ["../goldenpond/goldenpond/current/haxe/src/goldenpond"]}
  :geometry {:panel-width 1400.0
             :panel-height 580.0
             :outer-padding 6.0

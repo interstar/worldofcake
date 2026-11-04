@@ -2,7 +2,7 @@
 
 `app.edn` owns the model: its fixed 600 × 560 world (`:model`), the zewp colour palette
 (red, green, blue first) and the controls. `openfl.edn`/`openfl.layla` own the desktop panel;
-`juce.edn` inherits it (there is no Zewp VST yet). `rack.edn`/`rack.layla` own the Rack panel,
+`juce.edn` inherits it, so the VST is the OpenFL panel. `rack.edn`/`rack.layla` own the Rack panel,
 with `:generate-views false`: the generator writes the model code, the panel SVG (text outlined
 to paths) and the widget positions.
 

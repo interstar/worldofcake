@@ -133,10 +133,14 @@ void TileLand::process(const ProcessArgs&)
         &worldofcake::metadata::tileland::kRedspeed,
         &worldofcake::metadata::tileland::kGreenspeed,
         &worldofcake::metadata::tileland::kBluespeed};
-    for (int i = 0; i < ControlIds::kSpeedCount; ++i)
-        worldofcake::rack::syncControlValue(
-            worldofcake::metadata::tileland::denormalize(*speeds[static_cast<std::size_t>(i)], params[SPEED_CURSOR1_PARAM + i].getValue()),
+    // Logarithmic knobs: converted to model units only when moved (see syncConvertedControlValue).
+    for (int i = 0; i < ControlIds::kSpeedCount; ++i) {
+        const auto* speed = speeds[static_cast<std::size_t>(i)];
+        worldofcake::rack::syncConvertedControlValue(
+            params[SPEED_CURSOR1_PARAM + i].getValue(), lastSpeedPosition[i],
+            [speed](float p) { return worldofcake::metadata::tileland::denormalize(*speed, p); },
             lastSpeed[i], 1e-5, ControlIds::speedUid(i), [this](int id, double value) { send(id, value); });
+    }
     worldofcake::rack::syncTransport(params[PAUSE_PARAM].getValue(), lastPause, params[RESET_PARAM].getValue(),
                                      lastReset, [this](const worldofcake::bridge::ControlCommand& c) { runner->enqueueHostCommand(c); });
     worldofcake::bridge::TileLandControlSnapshot s;

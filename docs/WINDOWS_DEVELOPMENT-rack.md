@@ -2,17 +2,17 @@
 
 Status: all six Rack modules clean-build, package, install, and load in Rack Free 2.6.4 on Windows, verified 10 October 2026.
 
-## Layla generation
+## Code generation
 
-The migrated OpenFL panel compositions are generated offline from Layla. From the repository root:
+Panels, control IDs, control metadata and model data are generated from `apps/<app>/` (and, for Goldenpond, `layouts/`) by the bundled generator JAR, `vendor/layla/worldofcake-laylagen.jar`. Only Java 11+ is needed. From the repository root:
 
 ```powershell
-.\run-laylagen.ps1 -Task test
-.\run-laylagen.ps1 -Task generate
-.\run-laylagen.ps1 -Task check
+.\generate.ps1                     # every app, every target
+.\generate.ps1 -App zewp -Target openfl
+.\generate.ps1 -Check              # verify the generated tree is current; write nothing
 ```
 
-The script runs the project-owned generator against the canonical Layla source tree. It defaults to `G:\PRODUCTION\MAIN_PROJECTS\language_oriented\langdev\layla`; use `-LaylaRoot` when the canonical checkout is elsewhere. It invokes the already-cached Clojure 1.11.1 and Instaparse jars through Java, so the current Windows machine does not require a global `clojure` command. Generated Haxe and geometry are written beneath `Source\generated\<app>` and must not be hand-edited. Use `-App gbloink`, `timeslider`, `kdiagram`, `tileland`, or `zewp` to operate on one application; the default `all` operates on all five.
+Output goes to `generated\<target>\` (and Rack panels to `derivativescvrack\<app>\generated\`), is gitignored, and must not be hand-edited. See `BUILD_INSTRUCTIONS.md`.
 
 To type-check and compile the generated OpenFL compositions through native C++:
 
@@ -61,7 +61,7 @@ Choice values, labels, colours, defaults, and presentation hints live in the app
 - Lime 8.1.3, matching the earlier Linux-generated project metadata
 - OpenFL 9.3.4, matching the earlier Linux-generated project metadata
 - Visual Studio Community 2022 17.8.1 with the x64 C++ toolchain
-- Visual Studio environment script: `C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat`
+- Visual Studio environment script: found through `vswhere` (any 2022 edition with the C++ workload)
 
 OpenFL and Lime were initially absent and were restored at the versions recorded by the previous Linux build. The updated Gbloink application passes a Windows HTML5 smoke build with:
 
@@ -89,13 +89,7 @@ Build with hxcpp and run the native Windows executable:
 .\build-headless.ps1 -Target native
 ```
 
-Build and run the handwritten C++ consumer harness:
-
-```powershell
-.\build-headless.ps1 -Target harness
-```
-
-The command runs the Gbloink, TimeSlider, TileLand, K-Diag, and Zewp suites. Native executables are generated in corresponding `build\headless-*\` directories. The generated hxcpp trees and executables are build products and should not be hand-edited.
+The command runs every suite under `hxml/tests/` (interpreted `--interp` suites, then hxcpp `-cpp` suites). Native executables are generated in corresponding `build\headless-*\` directories. The generated hxcpp trees and executables are build products and should not be hand-edited.
 
 The combined C++ harness is generated under `build\native-harness\`. Its maintained source is `test\native\GbloinkHarness.cpp`. Reusable native code lives under `bridge\native`.
 
@@ -121,20 +115,21 @@ Graph creation, cursor starts, arc selection, and subsequent traversal now use t
 
 ## Zewp compatibility result
 
-Zewp completes the five-app audit. Its default ten agents and twenty draggable blocks use seeded construction in tests, and state schema v3 saves the complete world, motion, turn direction, speed multiplier, logical time, and pause state. Movement and turning use elapsed seconds while preserving the former 1 ms default feel. OpenFL population is adjustable from 0–40 and speed from one-third to 1.5 times default. Because obstacle avoidance is a nonlinear sampled simulation, exact chaotic trajectories can still vary with control cadence; hosts should use the declared bounded control cadence rather than arbitrarily coarse steps.
+Zewp completes the five-app audit. Its default ten agents and twenty draggable blocks use seeded construction in tests, and state schema v3 saves the complete world, motion, turn direction, speed multiplier, logical time, and pause state. Movement (units/s) and turning (rad/s) use real elapsed seconds, stepped at 1 ms for obstacle avoidance. Population is adjustable from 0–40 and speed from 0.1 to 4 times default. Because obstacle avoidance is a nonlinear sampled simulation, exact chaotic trajectories can still vary with control cadence; hosts should use the declared bounded control cadence rather than arbitrarily coarse steps.
 
 The native output contract remains ten continuous Y-position values. The previous `generateEvents()` method was invoked from view drawing rather than the audio/control timer, so it is retained only as a legacy OpenFL path. GUI down/drag/up commands move obstacles through the GUI SPSC queue. A fixed visual snapshot publishes at most ten agents and twenty blocks. The later Rack/VST design must decide how dynamic agents map to stable control identities; the OpenFL UI experiment does not pre-empt that decision.
 
 ## Behavioural calibration
 
-Gbloink velocities are now expressed in logical play-area units per second. The conversion preserves the existing OpenFL default at its nominal 1 ms cadence:
+All apps now run in real time on every host, with speeds defined per real second (see `architecture.md`, *Time and speed*). Rack's old `Sim rate`/`Display rate` parameters are no longer read; TileLand and TimeSlider keep theirs configured only so saved patches load. Current ranges:
 
 ```text
-old default: 0.5 units per 1 ms tick
-new default: 500 units per second
+Gbloink ball speed     10-1000 play-area units/s   default 120
+K-Diagram cursor speed 0.05-8 network units/s      default 0.5
+TileLand cursor speed  0.25-40 tiles/s             default 2
+Zewp speed multiplier  0.1-4 x (240-480 units/s)   default 1
+TimeSlider travel time 0.5-120 s
 ```
-
-The existing Rack modules previously treated the number of `advanceTime` calls as a simulation-rate control. Their feel will change when they consume this delta-based model. Stage 4 replaces that transitional timing with the shared WorldOfCake runner and should redesign or recalibrate the Rack `Sim rate` control deliberately.
 
 ## Deterministic randomness
 
@@ -149,7 +144,7 @@ The Windows Rack environment was established on 26 August 2026:
 - compiler environment: MSYS2 MinGW64 under `C:\msys64`;
 - Haxe/hxcpp: Haxe 4.3.6 and hxcpp 4.3.2 under `C:\HaxeToolkit\haxe`.
 
-MSYS2 currently supplies GCC 16.2. hxcpp 4.3.2's MinGW toolchain explicitly undefines `__STRICT_ANSI__`, which is unsupported by GCC 16's libstdc++. The local hxcpp `mingw-toolchain.xml` therefore restores `__STRICT_ANSI__` immediately after that legacy flag. Its original is backed up as `mingw-toolchain.xml.pre-gcc16`. Reapply or re-evaluate this compatibility edit after changing hxcpp or GCC.
+MSYS2 currently supplies GCC 16.2. hxcpp 4.3.2's MinGW toolchain pairs `-std=c++11` with `-U__STRICT_ANSI__`, which GCC 16's libstdc++ rejects. The Rack build passes `-D HXCPP_NO_CPP11`, so hxcpp adds no `-std` flag and GCC uses its default GNU dialect (as on Linux); stock hxcpp needs no local edit.
 
 From `derivatives\vcvrack`, build and package Gbloink with:
 
@@ -189,4 +184,4 @@ Rack is closed, then restart so Rack extracts the newly versioned package.
 
 All six module Makefiles use `derivatives\vcvrack\common\plugin.mk` and the shared asynchronous native-runner boundary. The verified Windows DLLs export Rack's `init` entry point and import only Windows system DLLs plus `libRack.dll`; MinGW's GCC, libstdc++, and winpthread runtimes are linked statically.
 
-Rack-specific layouts will live alongside the OpenFL layouts but may use different portrait-oriented Layla compositions. Companion EDN owns HP width, fixed panel geometry, Rack widget choices, labels, ports, and drawing style. The project-owned generator will emit both panel SVG and deterministic C++ widget composition. Custom NanoVG playfield rendering and module behavior remain maintained code.
+Each Rack panel has its own layout (`apps/<app>/rack.layla` and `rack.edn`, portrait-oriented). The EDN owns HP width, panel geometry, Rack widget choices, labels, ports and drawing style; the generator emits the panel SVG (text as paths) and a C++ layout header that the module places its widgets from. Custom NanoVG playfield rendering and module behaviour remain maintained code. See `WRITING_WOC_APPS.md` §9.

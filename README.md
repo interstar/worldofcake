@@ -11,8 +11,9 @@ WoC's main targets are currently :
 * [JUCE](https://juce.com/) / VST. JUCE is the standard C++ framework for writing VST plugins for DAWs such as FL Studio and Ableton.
 * [VCV Rack](https://vcvrack.com/). Rack is a popular open-source virtual modular synthesizer. Again, the framework uses C++. 
 
+In future we will be looking into some of the new browser-based DAWs 
 
-
+ 
 
 See the [architecture overview](docs/architecture.md) for architectural overview
 
@@ -21,7 +22,7 @@ See the [architecture overview](docs/architecture.md) for architectural overview
 
 `bridge/` directory is for C++ and connections to the Haxe.
 
-`derivatives/` directory is for target platform specific 
+`derivatives/` directory is for target platform specific code. 
 
 
 

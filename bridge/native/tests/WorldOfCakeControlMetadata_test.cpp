@@ -1,6 +1,7 @@
-#include "../worldofcake/generated/gbloink/GbloinkControlMetadataGenerated.h"
-#include "../worldofcake/generated/goldenpond/GoldenpondControlMetadataGenerated.h"
-#include "../WorldOfCakeOutputMapping.h"
+// Built with -I bridge/native -I generated/rack/native (see docs/BUILD_INSTRUCTIONS.md).
+#include "worldofcake/generated/gbloink/GbloinkControlMetadataGenerated.h"
+#include "worldofcake/generated/goldenpond/GoldenpondControlMetadataGenerated.h"
+#include "WorldOfCakeOutputMapping.h"
 
 #include <cassert>
 #include <cmath>
@@ -12,9 +13,9 @@ int main()
 
     const auto& speed = gbloink::kRedspeed;
     assert(std::strcmp(speed.mapping, "logarithmic") == 0);
-    assert(std::strcmp(speed.unit, "speed") == 0);
+    assert(std::strcmp(speed.unit, "units-per-second") == 0);
     assert(std::strcmp(speed.output, "midi-note") == 0);
-    for (double value : {speed.minimum, 0.2, speed.defaultValue, 1.0, speed.maximum}) {
+    for (double value : {speed.minimum, 20.0, speed.defaultValue, 500.0, speed.maximum}) {
         const double normalized = gbloink::normalize(speed, value);
         const double restored = gbloink::denormalize(speed, normalized);
         assert(std::abs(restored - value) < 1e-9);

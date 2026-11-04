@@ -38,6 +38,8 @@ struct TileLand : Module
     std::atomic<std::uint64_t> guiSequence{1};
     std::uint64_t hostSequence = 1;
     float cvV[6] = {}, lastSpeed[3] = {-1, -1, -1}, lastReset = 0;
+    // Raw 0..1 speed knob positions last converted; -1 forces the first conversion.
+    float lastSpeedPosition[3] = {-1, -1, -1};
     int lastPause = -1;
     TileLand();
     ~TileLand() override;

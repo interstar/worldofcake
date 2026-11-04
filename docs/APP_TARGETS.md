@@ -154,10 +154,10 @@ Every build has the same two stages:
 | --- | --- | --- | --- |
 | OpenFL | `Source`, `generated/openfl/haxe` | — | `run-openfl-preview.ps1` (`derivatives/openfl/project-<app>.xml`) |
 | Headless tests | `Source`, `generated/openfl/haxe` | `generated/openfl/native` (native tests) | `build-headless.ps1` |
-| JUCE/VST3 | `Source`, `bridge/haxe`, `generated/juce/haxe` | `bridge/native`, `generated/juce/native` | `derivatives/juce/build-windows.ps1` (each plugin has its own `.hxml` under `derivatives/juce/<plugin>/haxe/`) |
-| VCV Rack | `Source`, `bridge/haxe`, `generated/rack/haxe` | `bridge/native`, `generated/rack/native` | `derivatives/vcvrack/build-rack-windows.ps1`, `build_module.sh` |
+| JUCE/VST3 | `Source`, `bridge/haxe`, `generated/juce/haxe` | `bridge/native`, `generated/juce/native` | `derivatives/juce/build-windows.ps1` (generated `generated/juce/haxe/<app>.hxml`) |
+| VCV Rack | `Source`, `bridge/haxe`, `generated/rack/haxe` | `bridge/native`, `generated/rack/native` | `derivatives/vcvrack/build-rack-windows.ps1`, `build_module.sh` (generated `generated/rack/haxe/<app>.hxml`) |
 
-The JUCE build no longer borrows the Rack module's `.hxml`: it has its own, so the VST compiles against the JUCE tree.
+The generator writes each app's hxcpp build file for JUCE and Rack from its metadata, with that target's tree on the classpath, so the VST compiles against the JUCE tree and the Rack module against the Rack tree. See *Haxe build files* in `BUILD_INSTRUCTIONS.md`.
 
 A single generation entry point covers every combination:
 
@@ -173,7 +173,7 @@ A single generation entry point covers every combination:
 ./generate.sh --check
 ```
 
-Under the hood each call is `java -jar vendor/layla/worldofcake-laylagen.jar --app apps/<app> --target <target> --output generated/<target>` (plus `--panel-output derivatives/vcvrack/<module>` for Rack). `run-laylagen.ps1` keeps its role for generator development: the same arguments, run from the Clojure source, plus `-Task test`.
+Under the hood each call runs `worldofcake.laylagen.main` from `vendor/layla/worldofcake-laylagen.jar` with `--app apps/<app> --target <target> --output generated/<target>/haxe --native-output generated/<target>/native`; for Rack it also runs the Rack metadata and layout generators, which write the panel SVG into `derivatives/vcvrack/<module>/generated/`.
 
 ## 7. Consequences
 
@@ -182,14 +182,14 @@ Under the hood each call is `java -jar vendor/layla/worldofcake-laylagen.jar --a
 - **Shared semantics stay shared.** Ranges, labels, tooltips, choices and output definitions live in `app.edn` once; a target changes them only by saying so in its overlay.
 - **JUCE ≈ OpenFL by construction.** A JUCE difference is an explicit line in `juce.edn`.
 - **More build directories.** Each target build must put its own generated tree on its paths; mixing trees is a build error to avoid. The build scripts own these paths so that day-to-day use is unchanged: generate, then build.
-- **The vendored JAR changes** whenever the generator does (it now resolves overlays and repetition). Rebuild it with `laylagen/package-worldofcake-laylagen.sh` and commit it with its checksum.
+- **The vendored JAR changes** whenever the generator does (it now resolves overlays and repetition). A new JAR is committed together with its checksum.
 
 ## 8. Migration
 
 TimeSlider is the pilot. Phases:
 
 1. **Overlays** (done): `apps/<app>/` sources, deep merge and `:extends`, generator `--app/--target`; TimeSlider migrated with identical output.
-2. **Per-target trees** (done): `generated/<target>/` outputs for every app; OpenFL, headless, JUCE (own `.hxml` per plugin) and Rack builds use their own tree; the shared generated directories are retired.
+2. **Per-target trees** (done): `generated/<target>/` outputs for every app; OpenFL, headless, JUCE and Rack builds (each with a generated `.hxml` per app) use their own tree; the shared generated directories are retired.
 3. **Repetition** (done): `:repeat`, `{n}`, palettes; TimeSlider's model moves to an abstract 0..1 lane space and becomes 4 lanes in Rack and 8 in the VST (and OpenFL, which the VST follows). State v5 stores lane values; older pixel states convert on load.
 4. **Remaining apps**: Gbloink now uses `apps/gbloink/`, including its JUCE-only Visual effects toggle and Rack schema. TileLand and Zewp now use `apps/tileland/` and `apps/zewp/`: each has a fixed world declared in `app.edn` (`:model {:world-width .. :world-height ..}`, generated as `<App>ModelGenerated` and `metadata::<app>::model`) rather than taking its size from the panel, and its Rack panel (controls, sockets, outlined text) is generated. Move Goldenpond and K-Diagram to `apps/` and retire the remaining `layouts/` sources.
 5. **Check**: the build fails if model code imports a `*LayoutGenerated` class.
