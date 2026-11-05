@@ -1,6 +1,6 @@
 # Windows policy for the shared WorldOfCake Rack build.
 WOC_HOST_PLATFORM := windows
-RACK_DIR ?= ../../Rack-SDK-2.6.4-win-x64/Rack-SDK
+RACK_DIR ?= ../../../cache/Rack-SDK-2.6.4-win-x64/Rack-SDK
 HXCPP_OBJDIR := mingw64
 HXCPP_PLATFORM_FLAGS := -DHX_WINDOWS -DHXCPP_M64
 # HXCPP_NO_CPP11: hxcpp 4.3.2's MinGW toolchain pairs -std=c++11 with -U__STRICT_ANSI__, which

@@ -20,6 +20,7 @@ if [[ -z "${RACK_DIR:-}" ]]; then
 		SDK_ZIP="$SDK_DIR.zip"
 		if [[ ! -f "$SDK_ZIP" ]]; then
 			echo "Downloading Rack SDK $SDK_VERSION"
+			mkdir -p "$(dirname "$SDK_ZIP")"
 			curl -fsSL "https://vcvrack.com/downloads/Rack-SDK-$SDK_VERSION-lin-x64.zip" -o "$SDK_ZIP"
 		fi
 		if ! echo "$SDK_SHA256  $SDK_ZIP" | sha256sum -c --quiet -; then

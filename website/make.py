@@ -195,6 +195,11 @@ def main():
     manifest = json.dumps(embed_apps, separators=(",", ":"))
     with open(os.path.join(EMBED, "embed.js"), "w", encoding="utf-8") as f:
         f.write(read("embed.js").replace("{APPS_JSON}", manifest))
+    # Same manifest as a standalone file, for site builders (e.g. conjunto's woc kit)
+    # that need the app list without parsing embed.js.
+    with open(os.path.join(EMBED, "manifest.json"), "w", encoding="utf-8") as f:
+        json.dump(embed_apps, f, indent=2)
+        f.write("\n")
     shutil.copy(os.path.join(TPL, "embed.css"), os.path.join(EMBED, "embed.css"))
     with open(os.path.join(EMBED, "example.html"), "w", encoding="utf-8") as f:
         f.write(read("example.html").replace("{app_cards}", "\n".join(app_cards)))
