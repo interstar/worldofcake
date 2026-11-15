@@ -91,3 +91,22 @@ constexpr int kLanes = 2;" metadata))
     (let [{:keys [config]} (targets/resolve-target (str "apps/" app) :openfl)]
       (is (= [width height] ((juxt :local-width :local-height) (get-in config [:components "playarea"])))
           "the OpenFL play area's local space is the model's world"))))
+
+(deftest web-panels-use-the-web-widgets-and-view
+  ;; Same layout and config as OpenFL; only the widget and view classes change.
+  (doseq [[app view composition] [["gbloink" "gbloink.web.GbloinkWebView" "GbloinkCompositionGenerated"]
+                                  ["kdiagram" "kdiagram.web.KDiagramWebView" "KDiagramCompositionGenerated"]
+                                  ["timeslider" "timeslider.web.TimeSliderWebView" "TimeSliderCompositionGenerated"]]]
+    (let [generate (fn [target]
+                     (let [{:keys [config layla]} (targets/resolve-target (str "apps/" app) target)]
+                       (:files (generator/parse-and-generate layla config))))
+          web (generate :web)
+          openfl (generate :openfl)
+          source (some (fn [[path content]] (when (.endsWith ^String path (str composition ".hx")) content)) web)]
+      (is (.contains ^String source (str "import " view ";")) app)
+      (is (.contains ^String source "import worldofcake.web.ui.Knob;") app)
+      (is (not (.contains ^String source "import worldofcake.ui.Knob;")) app)
+      (is (.contains ^String source "import worldofcake.ui.IComponent;") app)
+      (is (= (dissoc web (some #(when (.endsWith ^String % (str composition ".hx")) %) (keys web)))
+             (dissoc openfl (some #(when (.endsWith ^String % (str composition ".hx")) %) (keys openfl))))
+          (str app ": everything but the composition is identical to OpenFL")))))

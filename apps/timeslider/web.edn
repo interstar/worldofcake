@@ -1,0 +1,6 @@
+;; Web (Strudel) target: same layout and config as the OpenFL/VST panel, built
+;; from the Canvas2D widgets (core/web/haxe/worldofcake/web/ui) and a web view.
+{:extends :openfl
+ :application {:widget-package "worldofcake.web.ui"
+               :view-package "timeslider.web"
+               :view-class "TimeSliderWebView"}}

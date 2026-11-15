@@ -29,6 +29,8 @@ class SequencerCore {
     private var muteControlUid:Int = -1;
     /** Continuous controls this sequencer publishes (see `ControlOutput`); empty unless declared. */
     private var controlOutputs:Array<ControlOutput> = [];
+    /** What the panel's display widgets show (see `DisplaySource`); empty unless declared. */
+    private var displaySources:Array<DisplaySource> = [];
 
     public function new(initialDirty:Bool = true) {
         currentTime = 0.0;
@@ -208,7 +210,10 @@ class SequencerCore {
     public function emitEvent(event:Event):Void {
         if (!canEmit()) return;
         if (event.type == NoteOff && !currentlyPlaying.noteOff(event.data1, event.data2)) return;
-        if (event.type == NoteOn) currentlyPlaying.noteOn(event.data1, event.data2);
+        if (event.type == NoteOn) {
+            currentlyPlaying.noteOn(event.data1, event.data2);
+            for (source in displaySources) source.observeNote(event.timestamp, event.data1, event.data2, event.data3);
+        }
         var i = events.length;
         while (i > 0 && events[i - 1].timestamp > event.timestamp) i--;
         events.insert(i, event);
@@ -230,8 +235,9 @@ class SequencerCore {
                 break;
             }
         }
-        emitEvent(new Event(time, NoteOn, channel, note, velocity));
-        var off = new Event(time + Math.max(MIN_NOTE_DURATION, duration), NoteOff, channel, note, 0);
+        var length = Math.max(MIN_NOTE_DURATION, duration);
+        emitEvent(new Event(time, NoteOn, channel, note, velocity, length));
+        var off = new Event(time + length, NoteOff, channel, note, 0);
         var j = pendingNoteOffs.length;
         while (j > 0 && pendingNoteOffs[j - 1].timestamp > off.timestamp) j--;
         pendingNoteOffs.insert(j, off);
@@ -258,6 +264,15 @@ class SequencerCore {
         if (cc >= 0) emitEvent(new Event(currentTime, ControlChange, output.channel, output.ccNumber, cc));
     }
 
+    /** Declare this sequencer's display sources (generated from the app's EDN display components). */
+    function declareDisplaySources(sources:Array<DisplaySource>):Void {
+        displaySources = sources;
+    }
+
+    public function getDisplaySources():Array<DisplaySource> {
+        return displaySources;
+    }
+
     function releaseDueNoteOffs():Void {
         while (pendingNoteOffs.length > 0 && pendingNoteOffs[0].timestamp <= currentTime) {
             emitEvent(pendingNoteOffs.shift());
@@ -270,6 +285,7 @@ class SequencerCore {
         that drain events by logical time deliver the note-offs immediately.
     **/
     public function resetTransport():Void {
+        for (source in displaySources) source.shiftTime(currentTime);
         currentTime = 0.0;
         flushOutput();
         dirty = true;

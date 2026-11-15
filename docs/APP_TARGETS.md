@@ -117,6 +117,16 @@ A model parameter such as `:lanes` decides how many copies of a group of control
 
 Validation runs on the resolved config: every layout leaf and container label must have a component entry (as today), every repeated reference must resolve, and the layout must contain exactly the expanded IDs.
 
+Exceptions to "exactly": a target's layout may leave out **display components** (below), and an overlay may list components its layout deliberately leaves out in `:unplaced` (e.g. Gbloink's `juce.edn` extends `:openfl` but has no "Notes" column, so it lists `"notes-heading"`).
+
+### Display components
+
+A display component is a widget with no input that shows data the model keeps for it. The first is `:pitch-class-wheel` (`{:kind :pitch-class-wheel :channel 1 :colour "0xD4473D" :half-life 10.0}`): which pitch classes a MIDI channel has been playing, as 12 segments (C at the top, sharps on a darker base) lit by how much each was played recently, with the last note's name in the middle.
+
+- **Model (all targets):** declared in `app.edn`, so every target's model has it. The control-ids class gets `DISPLAY_<ID>` indices and `displaySources()`; the app calls `declareDisplaySources(<App>ControlIdsGenerated.displaySources())` once. `SequencerCore` feeds each `worldofcake.DisplaySource` every note-on it outputs (so nothing while muted or paused); `worldofcake.PitchClassProfile` fades its counts with a half-life in model seconds, worked out when read. `ISequencer.getDisplaySources()`; `source.data(time)` is plain data. Not saved with the state.
+- **Widgets:** `worldofcake.ui.PitchClassWheel` (OpenFL) and `worldofcake.web.ui.PitchClassWheel` (Canvas2D), same constructor, both drawn from `worldofcake.ui.PitchClassWheelLook`. The composition passes them to the view's `addDisplay` hook. OpenFL views (`ControlValueViewBase`) refresh displays every frame from the live model; web views hand each display `snapshot.displays[index]`, so it shows the same moment as the play area.
+- **Not yet:** JUCE and Rack (they need a renderer and the data in the native bridge snapshot).
+
 ## 5. Generated outputs
 
 The generator is invoked per app and target and writes only under that target's tree:
@@ -195,6 +205,21 @@ TimeSlider is the pilot. Phases:
 5. **Check**: the build fails if model code imports a `*LayoutGenerated` class.
 
 Until phase 4 completes, `generate.ps1`/`generate.sh` handle migrated apps from `apps/` and not-yet-migrated apps from `layouts/`, so the build commands in `BUILD_INSTRUCTIONS.md` are the same for every app throughout.
+
+## 8a. Web target (plain JS, for Strudel)
+
+A `web` target compiles models to plain JavaScript with **no OpenFL/Lime**, for hosts such as the Strudel integration (`wocstrudel`). Currently Gbloink, K-Diagram and TimeSlider.
+
+- **Overlay:** `apps/<app>/web.edn` extends `:openfl`, so the web panel follows the OpenFL/VST layout and config (8 TimeSlider lanes, not Rack's 4). It only sets three `:application` keys: `:widget-package "worldofcake.web.ui"` (the composition imports the Canvas2D widgets instead of `worldofcake.ui`'s OpenFL ones, same constructors), `:view-package "<app>.web"` and `:view-class "<App>WebView"`. `./generate.sh <app> web` writes `generated/web/`; apart from the composition's imports it is identical to the OpenFL output (laylagen test `web-panels-use-the-web-widgets-and-view`).
+- **Sources:** `core/web/haxe/worldofcake/web/` (shared, `WebSupport`) and `apps/<app>/web/haxe/<app>/web/<App>Web.hx`. Each `<App>Web` extends the app's bridge harness and adds `drainEvents()` (plain JS event objects, note-ons carrying `duration`), `outputs()` (published control output values), and `snapshot()` (plain render state).
+- **Build:** `core/web/build-web.sh` generates the web tree, compiles `core/web/woc-web.hxml` to `build/web/woc.js`, and runs `core/web/test/smoke.cjs` in Node.
+- **Exports:** only `globalThis.WoC` (`WoC.Gbloink`, `WoC.KDiagram`, `WoC.TimeSlider`, `WoC.Panel`). The bundle keeps Haxe's default function wrapper (no `-D js-classic`, no `shallow-expose`) so it can share a page with other Haxe bundles.
+- **Widgets:** `core/web/haxe/worldofcake/web/ui/`: Canvas2D ports of Knob, Toggle, Button, SemanticSelect, Slider, TextInput, PlayArea, PanelBox/Text/Title/Status, drawn with the OpenFL chrome (`Paint`). They reuse `worldofcake.ui.ComponentCommon` for hit testing and mapping and talk to the live model exactly as the OpenFL widgets do. `WebPanelView` is the base view: it takes the composition's hook calls and redraws everything each frame. Panels work in panel space (identity window-to-panel mapper); the host scales the canvas.
+- **Views:** `apps/<app>/web/haxe/<app>/web/<App>WebView.hx`, ports of the OpenFL views (Gbloink includes trails and collision ripples). The play area is drawn from a **snapshot** (`<App>Web.snapshot()`, plain data), never from the live model, so a host can show the world at another moment (Strudel shows the audible playhead while the model runs ahead). Ripple and trail ages use model time, so a replayed snapshot draws the same picture.
+- **Panel host:** `WoC.Panel` (`core/web/haxe/worldofcake/web/WebPanel.hx`): `new WoC.Panel(element, world)` adds a canvas at the panel's aspect ratio (device-pixel sharp) and routes pointer input to the widgets; `panel.draw(snapshot?)` draws; `panel.destroy()`. It never advances time. Text inputs open a real `<input>` over the canvas while editing.
+- **Try it:** after building, open `core/web/play.html` (directly, or via `python3 -m http.server` at the repo root): the three panels, live, with a tiny WebAudio synth.
+- **Displays:** every `<App>Web.snapshot()` carries `displays` (`WebSupport.displays`), the display components' data at that moment (see "Display components").
+- **Not yet:** keyboard shortcuts (`keyPressed`) aren't routed.
 
 ## 9. Open questions
 

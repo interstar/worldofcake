@@ -1,4 +1,4 @@
-#include "../WorldOfCakeBridgeTypes.h"
+#include "WorldOfCakeBridgeTypes.h"
 #include <cassert>
 #include <cmath>
 int main()

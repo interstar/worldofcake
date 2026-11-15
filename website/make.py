@@ -31,7 +31,6 @@ WEBSITE = os.path.join(ROOT, "website")
 SITE = os.path.join(WEBSITE, "site")
 TPL = os.path.join(WEBSITE, "template")
 CONTENT = os.path.join(WEBSITE, "content")
-EXPORT_BIN = os.path.join(ROOT, "derivatives", "openfl", "Export", "html5", "bin")
 EMBED = os.path.join(SITE, "embed")
 EMBED_APPS = os.path.join(EMBED, "apps")
 
@@ -53,7 +52,7 @@ DESCRIPTIONS = {
 
 
 def parse_project(app):
-    path = os.path.join(ROOT, "derivatives", "openfl", f"project-{app}.xml")
+    path = os.path.join(ROOT, "apps", app, "openfl", "project.xml")
     root = ET.parse(path).getroot()
     title = root.find("meta").get("title")
     file = root.find("app").get("file")
@@ -154,19 +153,20 @@ def main():
         )
 
         print(f"=== web build: {app} ===")
-        shutil.rmtree(EXPORT_BIN, ignore_errors=True)
+        export_bin = os.path.join(ROOT, "apps", app, "openfl", "Export", "html5", "bin")
+        shutil.rmtree(export_bin, ignore_errors=True)
         subprocess.run(
-            ["haxelib", "run", "lime", "build", f"derivatives/openfl/project-{app}.xml", "html5", "-final"],
+            ["haxelib", "run", "lime", "build", f"apps/{app}/openfl/project.xml", "html5", "-final"],
             cwd=ROOT,
             check=True,
         )
 
         outdir = os.path.join(SITE, app)
         os.makedirs(outdir, exist_ok=True)
-        shutil.copy(os.path.join(EXPORT_BIN, f"{file}.js"), os.path.join(outdir, f"{file}.js"))
+        shutil.copy(os.path.join(export_bin, f"{file}.js"), os.path.join(outdir, f"{file}.js"))
         shutil.copy(os.path.join(TPL, "style.css"), os.path.join(outdir, "style.css"))
         shutil.copy(os.path.join(TPL, "favicon.svg"), os.path.join(outdir, "favicon.svg"))
-        shutil.copy(os.path.join(EXPORT_BIN, f"{file}.js"), os.path.join(EMBED_APPS, f"{file}.js"))
+        shutil.copy(os.path.join(export_bin, f"{file}.js"), os.path.join(EMBED_APPS, f"{file}.js"))
 
         md_path = os.path.join(CONTENT, f"{app}.md")
         intro = markdown(open(md_path, encoding="utf-8").read()) if os.path.exists(md_path) else ""

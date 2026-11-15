@@ -17,6 +17,6 @@
 	<haxedef name="debug" />
 	<haxedef name="woc_preview" />
 	
-	<assets path="Assets" rename="assets" />
+	<assets path="../../../core/openfl/Assets" rename="assets" />
 	
 </project>

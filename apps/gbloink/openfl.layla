@@ -1,14 +1,14 @@
 <
   playarea/gbloinkplayarea(823)
   [
-    <speed-heading/text velocity-heading/text>(18)
-    <%red redspeed/knob redvelocity/knob>(125)
-    <%green greenspeed/knob greenvelocity/knob>(125)
-    <%blue bluespeed/knob bluevelocity/knob>(125)
+    <speed-heading/text(96) velocity-heading/text(96) notes-heading/text(113)>(18)
+    <%red redspeed/knob(96) redvelocity/knob(96) redwheel/pitchclasswheel(113)>(125)
+    <%green greenspeed/knob(96) greenvelocity/knob(96) greenwheel/pitchclasswheel(113)>(125)
+    <%blue bluespeed/knob(96) bluevelocity/knob(96) bluewheel/pitchclasswheel(113)>(125)
     [%controls
       scaleselect/semanticselect(32)
       <note-length-heading/text note-length/knob>(72)
       <reset/button pause/toggle mute/toggle edge-notes/toggle>(36)
     ](171)
-  ](209)
+  ](329)
 >

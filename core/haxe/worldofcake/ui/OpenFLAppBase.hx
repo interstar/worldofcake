@@ -119,6 +119,8 @@ class OpenFLAppBase extends Sprite {
     }
 
     private function onEnterFrame(e:Event):Void {
-        world.getView().redrawDirty();
+        var view = world.getView();
+        view.redrawDirty();
+        if (Std.isOfType(view, ControlValueViewBase)) (cast view : ControlValueViewBase).refreshDisplays();
     }
 }

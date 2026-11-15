@@ -19,7 +19,13 @@
    :kind :knob,
    :minimum 10.0,
    :colour "0x3A74D0"},
-  "bluevelocity"
+  "bluewheel"
+  {:kind :pitch-class-wheel,
+   :channel 3,
+   :label "Blue notes",
+   :colour "0x3A74D0",
+   :tooltip "Which notes the blue ball has been playing (the last ten seconds or so count most); its last note in the middle."},
+ "bluevelocity"
   {:unit :midi-velocity,
    :default 100.0,
    :maximum 127.0,
@@ -45,7 +51,13 @@
    :kind :knob,
    :minimum 10.0,
    :colour "0x2F9A48"},
-  "greenvelocity"
+  "greenwheel"
+  {:kind :pitch-class-wheel,
+   :channel 2,
+   :label "Green notes",
+   :colour "0x2F9A48",
+   :tooltip "Which notes the green ball has been playing (the last ten seconds or so count most); its last note in the middle."},
+ "greenvelocity"
   {:unit :midi-velocity,
    :default 100.0,
    :maximum 127.0,
@@ -87,7 +99,13 @@
    :kind :knob,
    :minimum 10.0,
    :colour "0xD4473D"},
-  "redvelocity"
+  "redwheel"
+  {:kind :pitch-class-wheel,
+   :channel 1,
+   :label "Red notes",
+   :colour "0xD4473D",
+   :tooltip "Which notes the red ball has been playing (the last ten seconds or so count most); its last note in the middle."},
+ "redvelocity"
   {:unit :midi-velocity,
    :default 100.0,
    :maximum 127.0,

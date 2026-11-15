@@ -61,6 +61,13 @@ interface ISequencer {
     **/
     function getControlOutputs():Array<ControlOutput>;
 
+    /**
+        What the panel's display widgets show (see `DisplaySource`), in EDN order.
+        Presentation state only: hosts read `data(time)` to draw it, live or in a
+        snapshot. Empty for sequencers without display widgets.
+    **/
+    function getDisplaySources():Array<DisplaySource>;
+
     /** Whether the host transport gate currently permits model advancement. */
     function isTransportRunning():Bool;
 

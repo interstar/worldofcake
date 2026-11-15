@@ -47,6 +47,22 @@
          :when (not (and (string? id) (int? channel) (<= 1 channel 16) (int? cc) (<= 0 cc 127)))]
      (str "Control output " (pr-str id) " needs a string :id, :channel 1..16 and :cc 0..127"))))
 
+(def display-kinds
+  "Display widgets: no input, they show data the model keeps for them (a `worldofcake.DisplaySource`,
+  built by the control-ids class). A target's layout may leave them out."
+  #{:pitch-class-wheel})
+
+(defn- display? [spec]
+  (contains? display-kinds (:kind spec)))
+
+(defn- display-errors [specs]
+  (for [[id spec] specs
+        :when (= :pitch-class-wheel (:kind spec))
+        :let [{:keys [channel half-life]} spec]
+        :when (not (and (int? channel) (<= 1 channel 16)
+                        (or (nil? half-life) (and (number? half-life) (pos? half-life)))))]
+    (str "Pitch-class wheel " (pr-str id) " needs :channel 1..16 (and :half-life, if given, > 0)")))
+
 (defn- validate-config [document config]
   (let [root (when (= :layout (:document-type document)) (:root document))
         leaf-list (when root (vec (leaves root)))
@@ -55,7 +71,12 @@
         specs (:components config)
         component-ids (set (keys specs))
         missing (remove component-ids ids)
-        unused (remove (set (concat ids labels)) component-ids)
+        unused (->> component-ids
+                    (remove (set (concat ids labels)))
+                    (remove #(display? (get specs %)))
+                    ;; Components this target's layout deliberately leaves out (e.g. ones an
+                    ;; overlay it extends adds for another renderer).
+                    (remove (set (:unplaced config))))
         bad-containers (filter #(when-let [kind (:kind (get specs %))] (not= :box kind)) labels)
         leaf-boxes (filter #(= :box (:kind (get specs %))) ids)
         symbols (map safe-symbol (concat ids labels))
@@ -67,6 +88,7 @@
                 (map #(str "Container " (pr-str %) " can only be configured as a :box (or with no :kind)") bad-containers)
                 (map #(str "Leaf " (pr-str %) " cannot be a :box; label a container instead") leaf-boxes)
                 (output-errors (:outputs config))
+                (display-errors specs)
                 (map #(str "Target-symbol collision for " (pr-str %)) collisions)
                 (when-not (= generator-version (:generator-version config))
                   [(str "Unsupported generator version " (:generator-version config))]))]
@@ -134,6 +156,9 @@
 
 (defn- control-const-name [id]
   (-> (safe-symbol id) str/upper-case))
+
+(defn- display-const-name [id]
+  (str "DISPLAY_" (control-const-name id)))
 
 (defn- cpp-control-const-name [id]
   (let [parts (->> (str/split (safe-symbol id) #"_")
@@ -324,6 +349,17 @@
            "        components.push(" symbol ");\n"
            "        view." (or (:view-hook spec) "addChild") "(" symbol ");\n")
 
+      :pitch-class-wheel
+      (str "        var " symbol " = new PitchClassWheel(\n"
+           "            ControlIds." (display-const-name id) ",\n"
+           "            " position ",\n"
+           "            " size ",\n"
+           "            windowToPanelMapper,\n"
+           "            sequencer,\n"
+           "            " (or (:colour spec) "0x606874") ", " (pr-str (or (:label spec) id)) "\n"
+           "        );\n"
+           "        view." (or (:view-hook spec) "addDisplay") "(" symbol ");\n")
+
       :text
       (str "        var " symbol " = new PanelText(\n"
            "            " position ",\n"
@@ -352,22 +388,27 @@
          "        );\n"
          "        view.addChild(" symbol ");\n")))
 
-(def ^:private widget-imports
-  (str "import worldofcake.CoordinateMapper;\n"
-       "import worldofcake.LocalPoint;\n"
-       "import worldofcake.PanelPoint;\n"
-       "import worldofcake.ui.IComponent;\n"
-       "import worldofcake.ui.PlayArea;\n"
-       "import worldofcake.ui.Slider;\n"
-       "import worldofcake.ui.SemanticSelect;\n"
-       "import worldofcake.ui.Button;\n"
-       "import worldofcake.ui.Toggle;\n"
-       "import worldofcake.ui.Knob;\n"
-       "import worldofcake.ui.TextInput;\n"
-       "import worldofcake.ui.PanelTitle;\n"
-       "import worldofcake.ui.PanelBox;\n"
-       "import worldofcake.ui.PanelText;\n"
-       "import worldofcake.ui.PanelStatus;\n\n"))
+(def ^:private widget-classes
+  ["PlayArea" "Slider" "SemanticSelect" "Button" "Toggle" "Knob" "TextInput"
+   "PanelTitle" "PanelBox" "PanelText" "PanelStatus" "PitchClassWheel"])
+
+(defn- widget-imports
+  "Imports for the panel widgets. `:widget-package` (default `worldofcake.ui`, the OpenFL
+  widgets) lets a target supply its own widget classes with the same constructors, e.g. the
+  web target's Canvas2D widgets."
+  [application]
+  (let [widget-package (or (:widget-package application) "worldofcake.ui")]
+    (str "import worldofcake.CoordinateMapper;\n"
+         "import worldofcake.LocalPoint;\n"
+         "import worldofcake.PanelPoint;\n"
+         "import worldofcake.ui.IComponent;\n"
+         (apply str (for [c widget-classes] (str "import " widget-package "." c ";\n")))
+         "\n")))
+
+(defn- view-import
+  "The view class import: `:view-package` (default the app's `:package`) + `:view-class`."
+  [{:keys [package view-package view-class]} default-view-class]
+  (str "import " (or view-package package) "." (or view-class default-view-class) ";\n"))
 
 (defn- render-widgets
   "Boxes first (so they draw behind), then every leaf the shared component renderer handles."
@@ -387,8 +428,8 @@
     (str (generated-header)
          "package " generated-package ";\n\n"
          "import " package "." sequencer-class ";\n"
-         "import " package "." view-class ";\n"
-         widget-imports
+         (view-import (:application config) view-class)
+         (widget-imports (:application config))
          "private typedef ControlIds = " control-class ";\n\n"
          "class " composition-class " {\n"
          "    public static function build(sequencer:" sequencer-class ", windowToPanelMapper:CoordinateMapper, view:" view-class "):Array<IComponent> {\n"
@@ -503,8 +544,8 @@
     (str (generated-header)
          "package " generated-package ";\n\n"
          "import " package ".TimeSliderSequencer;\n"
-         "import " package ".TimeSliderView;\n"
-         widget-imports
+         (view-import (:application config) "TimeSliderView")
+         (widget-imports (:application config))
          "private typedef ControlIds = " control-class ";\n\n"
          "class " composition-class " {\n"
          "    /** Each track's panel rectangle [x, y, width, height], in track order (for views only). */\n"
@@ -515,7 +556,7 @@
                      (str "        [" layout-class "." prefix "_X, " layout-class "." prefix "_Y, "
                           layout-class "." prefix "_WIDTH, " layout-class "." prefix "_HEIGHT]")))
          "\n    ];\n\n"
-         "    public static function buildControls(sequencer:TimeSliderSequencer, windowToPanelMapper:CoordinateMapper, view:TimeSliderView):Array<IComponent> {\n"
+         "    public static function buildControls(sequencer:TimeSliderSequencer, windowToPanelMapper:CoordinateMapper, view:" (or (get-in config [:application :view-class]) "TimeSliderView") "):Array<IComponent> {\n"
          "        var components:Array<IComponent> = [];\n"
          (render-widgets placed specs layout-class #{:timeslider-track})
          "        return components;\n"
@@ -549,6 +590,34 @@
          "\n        ];\n"
          "    }\n")))
 
+(defn- display-order
+  "Display component IDs in model order, so every target (with or without a panel) builds the same sources."
+  [specs]
+  (filter #(display? (get specs %)) (model-order specs)))
+
+(defn- render-display-source [id spec]
+  (case (:kind spec)
+    :pitch-class-wheel
+    (str "new worldofcake.PitchClassProfile(" (pr-str id) ", " (:channel spec) ", "
+         (fmt (or (:half-life spec) 10.0)) ")")))
+
+(defn- render-haxe-display-sources
+  "Index constants and a builder for the app's display sources (its display components), in model order."
+  [specs]
+  (let [ids (display-order specs)]
+    (if (empty? ids)
+      ""
+      (str "\n"
+           (apply str (map-indexed (fn [i id]
+                                     (str "    public static inline var " (display-const-name id) ":Int = " i ";\n"))
+                                   ids))
+           "\n    /** The data this app's display widgets show; pass to `declareDisplaySources`. */\n"
+           "    public static function displaySources():Array<worldofcake.DisplaySource> {\n"
+           "        return [\n"
+           (str/join ",\n" (for [id ids] (str "            " (render-display-source id (get specs id)))))
+           "\n        ];\n"
+           "    }\n"))))
+
 (defn- render-haxe-control-ids-class [config placed control-ids]
   (let [{:keys [generated-package composition-class control-ids-class]} (:application config)
         specs (:components config)
@@ -573,6 +642,7 @@
 ")))
          "    public static var REDRAW_CONTROL_UIDS:Array<Int> = " redraw-values ";\n"
          (render-haxe-control-outputs (:outputs config))
+         (render-haxe-display-sources specs)
          "}\n")))
 
 (defn- render-cpp-control-ids-header [config placed control-ids]
@@ -761,7 +831,7 @@
   control metadata and app model data, from the config alone, in model order. No layout."
   [config]
   (let [config (expand-specs config)
-        errors (output-errors (:outputs config))
+        errors (concat (output-errors (:outputs config)) (display-errors (:components config)))
         _ (when (seq errors) (throw (ex-info (str/join "\n" errors) {:errors (vec errors)})))
         specs (:components config)
         placed {:node-type :layout :layout-type :vertical

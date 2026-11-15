@@ -138,6 +138,7 @@ class Gbloink extends SequencerCore implements ISequencerControl {
         super(false);
         maxStepSeconds = SequencerCore.PHYSICS_STEP_SECONDS;
         bindLifecycleControls(GbloinkControlIdsGenerated.PAUSE, GbloinkControlIdsGenerated.MUTE);
+        declareDisplaySources(GbloinkControlIdsGenerated.displaySources());
         this.noteCalc = new NoteCalculator(size.y);
         this.edgeNotesEnabled = false;
         this.noteLength = DEFAULT_NOTE_LENGTH;

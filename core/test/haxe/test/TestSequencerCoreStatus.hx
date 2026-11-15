@@ -106,12 +106,22 @@ class TestSequencerCoreStatus {
         var app = new Gbloink(new LocalPoint(700, 500));
         app.emitNote(0, 1, 60, 100, 0.05);
         check(app.events.length == 1 && app.events[0].type == worldofcake.EventType.NoteOn, "emitNote queues the note-on now");
+        check(Math.abs(app.events[0].duration - 0.05) < 1e-9, "emitNote's note-on carries the note duration");
         app.advanceTime(0.04);
         check(app.events.length == 1, "note-off waits for its duration");
         app.advanceTime(0.02);
         check(app.events.length == 2 && app.events[1].type == worldofcake.EventType.NoteOff && Math.abs(app.events[1].timestamp - 0.05) < 1e-9,
             "note-off released at note-on time + duration");
+        check(app.events[1].duration == 0, "note-offs carry no duration");
         drain(app);
+
+        app.emitNote(app.getLogicalTime(), 1, 61, 100, 0);
+        check(app.events.length == 1 && app.events[0].duration == SequencerCore.MIN_NOTE_DURATION,
+            "a zero-length note-on reports the minimum duration it actually gets");
+        app.advanceTime(0.01);
+        drain(app);
+        check(new worldofcake.Event(0, worldofcake.EventType.NoteOn, 1, 60, 100).duration == 0,
+            "raw note-ons default to unknown (0) duration");
 
         app.emitNote(app.getLogicalTime(), 1, 62, 100, 0.05);
         drain(app); // the note-on reaches the host, so the note is sounding

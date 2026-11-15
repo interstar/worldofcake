@@ -1,4 +1,7 @@
 {:extends :openfl,
+ ;; The OpenFL/web panel's notes column; the JUCE panel has no pitch-class wheels yet.
+ :unplaced ["notes-heading"],
+ :geometry {:panel-width 1050.0},
  :components
  {"visual-effects"
   {:kind :toggle,
