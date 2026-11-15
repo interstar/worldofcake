@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WoC Web Panels</title>
+<!--
+  Try the web target's Canvas2D panels in a browser, without Strudel.
+  Build first (core/web/build-web.sh), then open this file directly, or serve
+  the repo root (python3 -m http.server) and open /core/web/play.html.
+  The page drives time itself and plays notes with a tiny WebAudio synth.
+-->
+<style>
+  :root { --bg: #e6e3dc; --card: #f7f5f0; --text: #3a3f48; --muted: #6b707a; --line: #d3d0c8; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 14px/1.4 -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 12px 16px; }
+  header h1 { font-size: 18px; margin: 0 8px 0 0; }
+  button { font: inherit; padding: 6px 14px; border-radius: 8px; border: 1px solid #8a93a3;
+           background: #fff; color: var(--text); cursor: pointer; }
+  button.on { background: #3a3f48; color: #fff; border-color: #3a3f48; }
+  .hint { color: var(--muted); }
+  main { display: grid; gap: 16px; padding: 0 16px 24px;
+         grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr)); }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px; min-width: 0; }
+  .bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 0 2px 8px; }
+  .bar h2 { font-size: 15px; margin: 0; flex: 1; }
+  .bar label { color: var(--muted); display: flex; gap: 4px; align-items: center; }
+  .outputs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; font: 12px ui-monospace, monospace; color: var(--muted); }
+  .outputs span { display: inline-flex; gap: 4px; align-items: center; }
+  .outputs i { display: inline-block; width: 40px; height: 6px; background: #d3d6dc; border-radius: 3px; overflow: hidden; }
+  .outputs b { display: block; height: 100%; background: #606874; }
+  .error { color: #b43b3b; padding: 16px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>World of Cake: web panels</h1>
+  <button id="run">Start</button>
+  <span class="hint">Click in the Gbloink area to add or remove blocks. Every control works as it does in the plugin.</span>
+</header>
+<main id="panels"></main>
+<script src="../../build/web/woc.js"></script>
+<script>
+'use strict';
+const WoC = (typeof window !== 'undefined' && window.WoC) || null;
+const main = document.getElementById('panels');
+if (!WoC || !WoC.Panel) {
+  main.innerHTML = '<p class="error">build/web/woc.js not found or too old: run core/web/build-web.sh first.</p>';
+  throw new Error('WoC bundle missing');
+}
+
+// A very small synth: one voice per note, timbre by channel.
+let audio = null;
+const WAVES = ['triangle', 'square', 'sawtooth', 'sine'];
+function playNote(e, when) {
+  if (!audio) return;
+  const freq = 440 * Math.pow(2, (e.data2 - 69) / 12);
+  const len = Math.max(0.05, Math.min(e.duration || 0.2, 2));
+  const osc = audio.createOscillator();
+  const amp = audio.createGain();
+  osc.type = WAVES[(e.channel - 1) % WAVES.length];
+  osc.frequency.value = freq;
+  const peak = 0.12 * (e.data3 / 127) * (osc.type === 'square' || osc.type === 'sawtooth' ? 0.5 : 1);
+  amp.gain.setValueAtTime(0, when);
+  amp.gain.linearRampToValueAtTime(peak, when + 0.005);
+  amp.gain.setTargetAtTime(0, when + len, 0.04);
+  osc.connect(amp).connect(audio.destination);
+  osc.start(when);
+  osc.stop(when + len + 0.3);
+}
+
+const LOOKAHEAD = 0.06; // seconds between model time and when its notes sound
+const worlds = [];
+function addWorld(title, world, { sound = true, showOutputs = false } = {}) {
+  const section = document.createElement('section');
+  section.innerHTML = `<div class="bar"><h2>${title}</h2>` +
+    `<label><input type="checkbox" ${sound ? 'checked' : ''}> sound</label></div>`;
+  main.appendChild(section);
+  const panel = new WoC.Panel(section, world);
+  const entry = { world, panel, sound: section.querySelector('input'), offset: null, outputs: null };
+  if (showOutputs) {
+    entry.outputs = document.createElement('div');
+    entry.outputs.className = 'outputs';
+    section.appendChild(entry.outputs);
+    entry.ids = world.outputIds();
+  }
+  worlds.push(entry);
+}
+
+addWorld('Gbloink', new WoC.Gbloink());
+addWorld('K-Diagram', new WoC.KDiagram(), { sound: false, showOutputs: true });
+addWorld('TimeSliders', new WoC.TimeSlider(), { sound: false, showOutputs: true });
+
+let running = false;
+const runButton = document.getElementById('run');
+runButton.addEventListener('click', () => {
+  if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
+  audio.resume();
+  running = !running;
+  runButton.textContent = running ? 'Stop' : 'Start';
+  runButton.classList.toggle('on', running);
+  for (const w of worlds) w.offset = null;
+});
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
+  last = now;
+  for (const w of worlds) {
+    if (running) {
+      w.world.advanceTime(dt);
+      const events = w.world.drainEvents();
+      // Map model seconds to audio-clock seconds; re-anchor if they drift apart.
+      const t = w.world.logicalTime();
+      const target = audio.currentTime + LOOKAHEAD - t;
+      if (w.offset === null || Math.abs(w.offset - target) > 0.2) w.offset = target;
+      if (w.sound.checked) {
+        for (const e of events) {
+          if (e.type === 0) playNote(e, Math.max(audio.currentTime, e.time + w.offset));
+        }
+      }
+    }
+    w.panel.draw();
+    if (w.outputs) {
+      const values = w.world.outputs();
+      w.outputs.innerHTML = values.map((v, i) =>
+        `<span>${w.ids[i]} <i><b style="width:${(v * 100).toFixed(0)}%"></b></i> ${v.toFixed(2)}</span>`).join('');
+    }
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
