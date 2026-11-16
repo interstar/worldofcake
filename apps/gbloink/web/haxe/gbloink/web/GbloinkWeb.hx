@@ -40,6 +40,8 @@ class GbloinkWeb extends GbloinkHarness implements IWebWorld {
 
     public function outputs():Array<Float> return WebSupport.outputs(sequencer);
 
+    public function outputIds():Array<String> return WebSupport.outputIds(sequencer);
+
     public function ballCount():Int return instance == null ? 0 : instance.balls.length;
 
     /** MIDI channel ball `i` plays on; `wocline(gb, i)` selects notes by it. */

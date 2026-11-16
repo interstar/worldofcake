@@ -1,0 +1,7 @@
+-cp core/haxe
+-cp core/test/haxe
+-cp apps/zewp/haxe
+-cp apps/zewp/test/haxe
+-cp generated/openfl/haxe
+-main test.TestZewpRealTime
+--interp

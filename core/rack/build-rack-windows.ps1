@@ -1,6 +1,7 @@
 param(
-    [ValidateSet('gbloink', 'goldenpond', 'kdiagram', 'tileland', 'timeslider', 'zewp')]
-    [string]$Module = 'gbloink',
+    # An app with a rack target (apps\<app>\manifest.edn).
+    [Parameter(Mandatory = $true)]
+    [string]$Module,
     [switch]$Clean,
     [switch]$Package,
     [switch]$Install
@@ -10,6 +11,8 @@ $ErrorActionPreference = 'Stop'
 $rackRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $repoRoot = Split-Path -Parent (Split-Path -Parent $rackRoot)
 $moduleRoot = Join-Path $repoRoot "apps\$Module\rack"
+. (Join-Path $rackRoot '..\scripts\Apps.ps1')
+if (-not ((Get-WocApp $Module).targets.PSObject.Properties.Name -contains 'rack')) { throw "$Module has no rack target (see its manifest.edn)" }
 # MSYS2 MinGW64 supplies make and g++; set MSYS2_ROOT if it is not installed at C:\msys64.
 $msysRoot = if ($env:MSYS2_ROOT) { $env:MSYS2_ROOT } else { 'C:\msys64' }
 $msysShell = Join-Path $msysRoot 'msys2_shell.cmd'

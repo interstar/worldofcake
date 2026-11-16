@@ -12,8 +12,8 @@
 #include <widget/ZoomWidget.hpp>
 #include <chrono>
 #include <cmath>
-#include <WorldOfCakeBridgeTypes.h>
-#include <WorldOfCakeControlIds.h>
+#include <ZewpBridgeTypes.h>
+#include <ZewpControlIds.h>
 #include <worldofcake/generated/rack/zewp/ZewpRackOutputsGenerated.h>
 #include <worldofcake/generated/rack/zewp/ZewpRackLayoutGenerated.h>
 #include <worldofcake/generated/zewp/ZewpControlMetadataGenerated.h>

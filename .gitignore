@@ -46,3 +46,5 @@ core/rack/postmortem/
 
 # Tmp
 /tmp/
+laylagen/.cpcache/
+__pycache__/

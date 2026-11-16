@@ -1,6 +1,6 @@
 #include "PluginEditor.h"
 
-#include "WorldOfCakeControlIds.h"
+#include "GbloinkControlIds.h"
 #include "WocJuceCoordinateMapper.h"
 #include "WocJuceEditorSupport.h"
 #include "worldofcake/generated/juce/gbloink/LayoutGenerated.h"

@@ -1,7 +1,7 @@
 #pragma once
 #include "HarnessControlRunner.h"
 #include "SpscRingBuffer.h"
-#include "WorldOfCakeBridgeTypes.h"
+#include "GoldenpondBridgeTypes.h"
 #include <worldofcake/bridge/GoldenpondHarness.h>
 #include <atomic>
 #include <mutex>

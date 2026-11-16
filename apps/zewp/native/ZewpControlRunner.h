@@ -1,7 +1,7 @@
 #pragma once
 #include "HarnessControlRunner.h"
 #include "SpscRingBuffer.h"
-#include "WorldOfCakeBridgeTypes.h"
+#include "ZewpBridgeTypes.h"
 #include <worldofcake/bridge/ZewpHarness.h>
 #include <atomic>
 #include <cstdint>

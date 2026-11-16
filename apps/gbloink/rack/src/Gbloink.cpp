@@ -6,7 +6,7 @@
 #include <WocRackStateJson.hpp>
 #include <WocRackTransport.hpp>
 #include <WocRackVoltage.hpp>
-#include <WorldOfCakeControlIds.h>
+#include <GbloinkControlIds.h>
 #include <worldofcake/generated/rack/gbloink/GbloinkRackOutputsGenerated.h>
 #include <worldofcake/generated/rack/gbloink/GbloinkRackLayoutGenerated.h>
 #include <worldofcake/generated/gbloink/GbloinkControlMetadataGenerated.h>

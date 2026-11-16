@@ -1,6 +1,6 @@
 #include "PluginEditor.h"
 
-#include "WorldOfCakeControlIds.h"
+#include "KDiagramControlIds.h"
 #include "WocJuceCoordinateMapper.h"
 #include "WocJuceEditorSupport.h"
 #include "worldofcake/generated/juce/kdiagram/LayoutGenerated.h"

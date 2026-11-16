@@ -1,0 +1,7 @@
+-cp core/haxe
+-cp core/test/haxe
+-cp apps/kdiagram/haxe
+-cp apps/kdiagram/test/haxe
+-cp generated/openfl/haxe
+-main test.TestKDiagramRealTime
+--interp

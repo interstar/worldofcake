@@ -1,0 +1,9 @@
+;; What World of Cake builds for this app. See docs/APP_TARGETS.md, "App manifests".
+{:id "kdiagram"
+ :name "K-Diagram"
+ :description "A network of nodes walked by statistical cursors."
+ :status :stable
+ :targets {:openfl {}
+           :juce {:plugin "KDiagram"}
+           :rack {}
+           :web {:class "kdiagram.web.KDiagramWeb"}}}

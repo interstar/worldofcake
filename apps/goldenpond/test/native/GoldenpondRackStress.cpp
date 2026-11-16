@@ -1,7 +1,7 @@
 #include <hxcpp.h>
 
 #include "GoldenpondControlRunner.h"
-#include "WorldOfCakeBridgeTypes.h"
+#include "GoldenpondBridgeTypes.h"
 #include "generated/goldenpond/GoldenpondControlIdsGenerated.h"
 
 #include <algorithm>

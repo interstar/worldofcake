@@ -1,0 +1,9 @@
+# Goldenpond's score compiler, against the GoldenPond library. The library's classpath
+# isn't here: it is outside this repo, so the test runners add it for apps whose manifest
+# :requires goldenpond (core/scripts/apps.sh, woc_app_haxe_args).
+-cp core/haxe
+-cp apps/goldenpond/haxe
+-cp apps/goldenpond/test/haxe
+-cp generated/openfl/haxe
+-main test.TestGoldenpondScoreCompiler
+--interp

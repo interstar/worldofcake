@@ -2,8 +2,6 @@ package test;
 
 import worldofcake.SequencerCore;
 import worldofcake.ISequencer;
-import worldofcake.LocalPoint;
-import gbloink.Gbloink;
 
 class TestSequencerCoreStatus {
     static var errors:Int = 0;
@@ -16,7 +14,7 @@ class TestSequencerCoreStatus {
     }
 
     static function main():Void {
-        var sequencer = new Gbloink(new LocalPoint(700, 500));
+        var sequencer = new QuietSequencer();
         // Keep the variable interface-typed so these checks also verify that
         // the public ISequencer contract exposes the shared state methods.
         var contract:ISequencer = sequencer;
@@ -38,8 +36,8 @@ class TestSequencerCoreStatus {
         contract.setMuted(false);
         check(!contract.isMuted(), "unmute is observable through ISequencer");
         // Panels present lifecycle flags from the model and change them through newValue.
-        var pauseUid = generated.gbloink.GbloinkControlIdsGenerated.PAUSE;
-        var muteUid = generated.gbloink.GbloinkControlIdsGenerated.MUTE;
+        var pauseUid = QuietSequencer.PAUSE_UID;
+        var muteUid = QuietSequencer.MUTE_UID;
         check(sequencer.controlValue(pauseUid) == 0.0, "pause control reads the model");
         sequencer.newValue(pauseUid, 1.0);
         check(contract.isPaused() && sequencer.controlValue(pauseUid) == 1.0, "pause control sets the model");
@@ -49,7 +47,7 @@ class TestSequencerCoreStatus {
         check(contract.isMuted() && sequencer.controlValue(muteUid) == 1.0, "mute control sets the model");
         contract.setMuted(false);
         check(sequencer.controlValue(muteUid) == 0.0, "mute control follows model changes");
-        check(sequencer.controlValue(generated.gbloink.GbloinkControlIdsGenerated.REDSPEED) == null, "other controls are not model-backed");
+        check(sequencer.controlValue(QuietSequencer.OTHER_UID) == null, "other controls are not model-backed");
         check(contract.isTransportRunning(), "new sequencer transport is running");
         contract.setTransportRunning(false);
         check(!contract.isTransportRunning(), "transport stop is observable through ISequencer");
@@ -91,7 +89,7 @@ class TestSequencerCoreStatus {
     }
 
     /** Consume every queued event, as a host would. */
-    static function drain(app:Gbloink):Void {
+    static function drain(app:QuietSequencer):Void {
         while (app.hasEventBefore(1e12)) app.getNextEvent();
     }
 
@@ -103,7 +101,7 @@ class TestSequencerCoreStatus {
 
     /** Every note-on gets a model-scheduled note-off; output boundaries release pending notes. */
     static function testNotes():Void {
-        var app = new Gbloink(new LocalPoint(700, 500));
+        var app = new QuietSequencer();
         app.emitNote(0, 1, 60, 100, 0.05);
         check(app.events.length == 1 && app.events[0].type == worldofcake.EventType.NoteOn, "emitNote queues the note-on now");
         check(Math.abs(app.events[0].duration - 0.05) < 1e-9, "emitNote's note-on carries the note duration");

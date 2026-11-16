@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
-# Generate every app's code for each target with the bundled generator JAR (Java 11+ only).
-# Apps under apps/<app>/ (app.edn plus <target>.edn/.layla overlays) are generated per target;
-# apps not yet migrated still use layouts/openfl and layouts/rack.
-# See docs/APP_TARGETS.md and docs/BUILD_INSTRUCTIONS.md.
+# Generate every app's code for each of its targets with the bundled generator JAR (Java 11+ only).
+# The apps and their targets come from the app manifests (apps/<app>/manifest.edn, see
+# core/scripts/apps.sh): "all" is every stable app (incubating ones too with WOC_INCUBATING=1),
+# including those whose requirements are missing, since generating needs none of them. An app
+# named explicitly is generated whatever its status. Each app's app.edn plus <target>.edn/.layla overlays are generated
+# per target. See docs/APP_TARGETS.md and docs/BUILD_INSTRUCTIONS.md.
 #
-#   ./generate.sh [app|all] [openfl|juce|rack|all] [--check]
+#   ./generate.sh [app|all] [openfl|juce|rack|web|all] [--check]
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 JAR="$ROOT/vendor/layla/worldofcake-laylagen.jar"
-ALL_APPS=(gbloink timeslider kdiagram tileland zewp goldenpond quantum sandsonify galileo)
 
 APP="all"
 TARGET="all"
@@ -27,8 +28,24 @@ if [[ ! -f "$JAR" ]]; then
     exit 1
 fi
 
-if [[ "$APP" == "all" ]]; then apps=("${ALL_APPS[@]}"); else apps=("$APP"); fi
-if [[ "$TARGET" == "all" ]]; then targets=(openfl juce rack); else targets=("$TARGET"); fi
+# The app list (generated/apps/) is itself generated from the manifests; --check verifies it too.
+WOC_ROOT="$ROOT" WOC_JAR="$JAR"
+source "$ROOT/core/scripts/apps.sh"
+if [[ ${#CHECK[@]} -gt 0 ]]; then
+    java -cp "$JAR" clojure.main -m worldofcake.laylagen.apps --root "$ROOT" --check >/dev/null
+fi
+
+if [[ "$APP" == "all" ]]; then
+    mapfile -t apps < <(woc_apps all --ignore-requirements)
+else
+    woc_is_app "$APP" || { echo "Unknown app '$APP' (no apps/$APP/manifest.edn)" >&2; exit 1; }
+    apps=("$APP")
+fi
+case "$TARGET" in
+    all) targets=(openfl juce rack web) ;;
+    openfl|juce|rack|web) targets=("$TARGET") ;;
+    *) echo "Unknown target '$TARGET'" >&2; exit 1 ;;
+esac
 
 generator() {
     local main="$1"; shift
@@ -37,14 +54,9 @@ generator() {
 
 for app in "${apps[@]}"; do
     app_dir="$ROOT/apps/$app"
-    migrated=false
-    [[ -f "$app_dir/app.edn" ]] && migrated=true
     for target in "${targets[@]}"; do
-        # A migrated app only has a Rack target when it declares a rack overlay
-        # (apps/<app>/rack.edn); skip Rack otherwise (e.g. quantum, sandsonify).
-        if [[ "$target" == "rack" && $migrated == true && ! -f "$app_dir/rack.edn" ]]; then
-            continue
-        fi
+        # Only the targets the app's manifest lists.
+        woc_app_has_target "$app" "$target" || continue
         # Each target has its own tree; its builds see only that tree.
         HAXE_OUT="$ROOT/generated/$target/haxe"
         NATIVE="$ROOT/generated/$target/native"
@@ -55,27 +67,15 @@ for app in "${apps[@]}"; do
         fi
 
         # The app's code: control IDs, metadata and model data, plus layout constants and composition
-        # for targets this generator draws (Rack's rack.edn says :generate-views false). Apps not yet
-        # migrated use their canonical OpenFL pair for every target. The target also names the
-        # build: JUCE and Rack get generated/<target>/haxe/<app>.hxml.
-        if $migrated; then
-            core_from=(--app "$app_dir" --target "$target")
-        else
-            core_from=(--input "$ROOT/layouts/openfl/$app.layla" --config "$ROOT/layouts/openfl/$app.edn" --target "$target")
-        fi
-        generator worldofcake.laylagen.main "${core_from[@]}" --output "$HAXE_OUT" --native-output "$NATIVE" "${CHECK[@]}"
+        # for targets this generator draws (Rack's rack.edn says :generate-views false). The target
+        # also names the build: JUCE and Rack get generated/<target>/haxe/<app>.hxml.
+        generator worldofcake.laylagen.main --app "$app_dir" --target "$target" \
+            --output "$HAXE_OUT" --native-output "$NATIVE" "${CHECK[@]}"
 
         if [[ "$target" == "rack" ]]; then
             module_dir="$ROOT/apps/$app/rack"
-            if $migrated; then
-                from=(--app "$app_dir" --target rack)
-                layout_from=("${from[@]}")
-            else
-                rack_edn="$ROOT/layouts/rack/$app.edn"
-                [[ -f "$rack_edn" ]] || continue
-                from=(--metadata "$rack_edn")
-                layout_from=(--input "$ROOT/layouts/rack/$app.layla" --config "$rack_edn")
-            fi
+            from=(--app "$app_dir" --target rack)
+            layout_from=("${from[@]}")
             generator worldofcake.laylagen.rack-metadata-generate "${from[@]}" --output "$NATIVE" "${CHECK[@]}"
             generator worldofcake.laylagen.rack-layout-generate "${layout_from[@]}" \
                 --output "$module_dir" --native-output "$NATIVE" "${CHECK[@]}"
@@ -83,12 +83,8 @@ for app in "${apps[@]}"; do
                 # A visual-only app declares neither `:outputs` nor a `:patch-bay`;
                 # there is nothing for the Rack metadata check to validate, so skip it.
                 has_outputs=false
-                if $migrated; then
-                    grep -q ':outputs' "$app_dir/app.edn" && has_outputs=true
-                    [[ -f "$app_dir/rack.edn" ]] && grep -q ':patch-bay' "$app_dir/rack.edn" && has_outputs=true
-                else
-                    grep -q ':patch-bay' "$rack_edn" && has_outputs=true
-                fi
+                grep -q ':outputs' "$app_dir/app.edn" && has_outputs=true
+                grep -q ':patch-bay' "$app_dir/rack.edn" && has_outputs=true
                 if $has_outputs; then
                     generator worldofcake.laylagen.rack-metadata-check "${from[@]}" \
                         --module-dir "$module_dir" --generated-root "$NATIVE"

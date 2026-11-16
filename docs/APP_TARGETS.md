@@ -127,6 +127,10 @@ A display component is a widget with no input that shows data the model keeps fo
 - **Widgets:** `worldofcake.ui.PitchClassWheel` (OpenFL) and `worldofcake.web.ui.PitchClassWheel` (Canvas2D), same constructor, both drawn from `worldofcake.ui.PitchClassWheelLook`. The composition passes them to the view's `addDisplay` hook. OpenFL views (`ControlValueViewBase`) refresh displays every frame from the live model; web views hand each display `snapshot.displays[index]`, so it shows the same moment as the play area.
 - **Not yet:** JUCE and Rack (they need a renderer and the data in the native bridge snapshot).
 
+## 4a. App manifests
+
+Which apps exist, and which targets each is built for, is declared by the apps themselves: `apps/<app>/manifest.edn` (id, name, description, `:status` `:stable`/`:incubating`, `:requires`, and `:targets` with per-target options such as the JUCE plugin name and the web entry class). No core header, build script or core test names an app. `worldofcake.laylagen.apps` validates the manifests and generates `generated/apps/apps.{sh,json,cmake}`; `core/scripts/apps.sh` and `core/scripts/Apps.ps1` apply the inclusion rules (incubating apps only with `WOC_INCUBATING=1`, apps with missing requirements skipped), and `core/juce/CMakeLists.txt` adds each app's `juce/plugin.cmake`. The schema and the order for adding an app are in [`WRITING_WOC_APPS.md`](WRITING_WOC_APPS.md) §4.0 and §11.
+
 ## 5. Generated outputs
 
 The generator is invoked per app and target and writes only under that target's tree:

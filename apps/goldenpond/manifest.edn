@@ -1,0 +1,10 @@
+;; What World of Cake builds for this app. See docs/APP_TARGETS.md, "App manifests".
+{:id "goldenpond"
+ :name "Goldenpond"
+ :description "A text-driven multi-part looping note sequencer."
+ :status :stable
+ ;; Builds only with a GoldenPond checkout (GOLDENPOND_ROOT, default ../goldenpond/goldenpond).
+ :requires #{:goldenpond}
+ :targets {:openfl {}
+           :juce {:plugin "Goldenpond"}
+           :rack {}}}

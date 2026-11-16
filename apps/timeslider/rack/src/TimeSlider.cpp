@@ -3,7 +3,7 @@
 #include <WocRackTiming.hpp>
 #include <WocRackTransport.hpp>
 #include <WocRackVoltage.hpp>
-#include <WorldOfCakeControlIds.h>
+#include <TimeSliderControlIds.h>
 #include <worldofcake/generated/rack/timeslider/TimeSliderRackLayoutGenerated.h>
 #include <worldofcake/generated/rack/timeslider/TimeSliderRackOutputsGenerated.h>
 #include <worldofcake/generated/timeslider/TimesliderControlMetadataGenerated.h>

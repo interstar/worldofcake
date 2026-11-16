@@ -1,15 +1,12 @@
 #!/usr/bin/env bash
-# Build every VCV Rack module under apps/<app>/rack/ (Linux).
+# Build every VCV Rack module under apps/<app>/rack/ (Linux): the apps whose manifest lists the
+# rack target (core/scripts/apps.sh: stable ones, incubating ones too with WOC_INCUBATING=1; an app
+# whose requirements are missing, e.g. Goldenpond without its checkout, is skipped).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
-MODULES=(gbloink timeslider kdiagram tileland zewp galileo)
-GOLDENPOND_ROOT="${GOLDENPOND_ROOT:-$ROOT/../../../goldenpond/goldenpond}"
-# Goldenpond needs its own (external) library checkout; WOC_GOLDENPOND=off skips it.
-if [[ "${WOC_GOLDENPOND:-}" != off && -d "$GOLDENPOND_ROOT/current/haxe/src/goldenpond" ]]; then
-	MODULES+=(goldenpond)
-else
-	echo "Goldenpond source not found at $GOLDENPOND_ROOT; skipping Rack Goldenpond module."
-fi
+WOC_ROOT="$(cd "$ROOT/../.." && pwd)"
+source "$WOC_ROOT/core/scripts/apps.sh"
+mapfile -t MODULES < <(woc_apps rack)
 for name in "${MODULES[@]}"; do
 	echo "=== $name ==="
 	"$ROOT/build_module.sh" "$name" "$@"

@@ -2,7 +2,7 @@
 
 #include "HarnessControlRunner.h"
 #include "SpscRingBuffer.h"
-#include "WorldOfCakeBridgeTypes.h"
+#include "TileLandBridgeTypes.h"
 #include <worldofcake/bridge/TileLandHarness.h>
 
 #include <atomic>

@@ -1,6 +1,7 @@
-# World of Cake web target: one plain-JS bundle (no OpenFL/Lime) with the
-# Strudel v1 worlds. Run from the repo root via core/web/build-web.sh, which
-# first generates generated/web/ for these apps.
+# World of Cake web target: one plain-JS bundle (no OpenFL/Lime) with every
+# app whose manifest lists the web target. Run from the repo root via
+# core/web/build-web.sh, which generates generated/web/ for those apps and adds
+# each one's classpaths and entry class (its manifest's :web :class) to these.
 #
 # The bundle keeps Haxe's default function wrapper (no -D js-classic) and does
 # not use shallow-expose: everything it exports lives under globalThis.WoC, so it
@@ -10,16 +11,6 @@
 -cp core/web/haxe
 -cp generated/web/haxe
 
--cp apps/gbloink/haxe
--cp apps/gbloink/web/haxe
--cp apps/kdiagram/haxe
--cp apps/kdiagram/web/haxe
--cp apps/timeslider/haxe
--cp apps/timeslider/web/haxe
-
-gbloink.web.GbloinkWeb
-kdiagram.web.KDiagramWeb
-timeslider.web.TimeSliderWeb
 worldofcake.web.WebPanel
 
 -D js-es=6

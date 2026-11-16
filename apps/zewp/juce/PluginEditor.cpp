@@ -1,6 +1,6 @@
 #include "PluginEditor.h"
 
-#include "WorldOfCakeControlIds.h"
+#include "ZewpControlIds.h"
 #include "WocJuceCoordinateMapper.h"
 #include "WocJuceEditorSupport.h"
 #include "worldofcake/generated/juce/zewp/LayoutGenerated.h"

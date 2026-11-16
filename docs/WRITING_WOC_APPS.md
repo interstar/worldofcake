@@ -30,21 +30,29 @@ These decide every question below.
 
 ## 2. Anatomy of an app
 
-```text
-Source/<app>/                    Haxe model (sequencer) and OpenFL views
-Source/worldofcake/              shared core: SequencerCore, ISequencer, Event, ControlOutput, UI widgets
-Source/worldofcake/audio/        shared Haxe audio-data interfaces and delegates (e.g. SharedPixelBuffer)
-bridge/haxe/worldofcake/bridge/  <App>Harness.hx: the model's surface for native hosts
-bridge/native/                   <App>ControlRunner.{h,cpp}: control thread, queues, snapshots
-bridge/native/audio/             optional native processing contract and shared publication helpers
-apps/<app>/                      the app's description: app.edn + per-target overlays and layouts
-derivatives/openfl/              project-<app>.xml (OpenFL desktop build)
-derivatives/juce/<plugin>/       JUCE editor and processor
-derivatives/vcvrack/<app>/       Rack module: src/, plugin.json, Makefile, generated/<Slug>.svg
-generated/<target>/              generated code per target, and <app>.hxml for JUCE/Rack (gitignored build output)
-```
+Everything an app is lives in `apps/<app>/`; core never names an app. Drop a folder with a manifest into `apps/` and every build script picks it up; remove the folder and it is gone.
 
-Apps not yet migrated keep their description in `layouts/openfl/<app>.{edn,layla}` and `layouts/rack/<app>.{edn,layla}`; the build handles both shapes. New apps always go in `apps/`.
+```text
+apps/<app>/manifest.edn          which targets the app is built for (see §4.0)
+apps/<app>/haxe/<app>/           Haxe model (sequencer) and OpenFL views
+apps/<app>/haxe/worldofcake/bridge/<App>Harness.hx   the model's surface for native hosts
+apps/<app>/native/               <App>ControlRunner.{h,cpp}: control thread, queues, snapshots;
+                                 <App>BridgeTypes.h: its snapshot structs;
+                                 <App>ControlIds.h: its control IDs (generated ones plus aliases)
+apps/<app>/app.edn, *.edn, *.layla   the app's description, per-target overlays and layouts
+apps/<app>/openfl/project.xml    OpenFL desktop build
+apps/<app>/juce/                 JUCE editor and processor; plugin.cmake adds the plugin target
+apps/<app>/rack/                 Rack module: src/, plugin.json, Makefile, generated/<Slug>.svg
+apps/<app>/web/                  web (Strudel) world class and its smoke test
+apps/<app>/test/                 the app's tests: *.hxml suites, native/*_test.cpp
+core/haxe/worldofcake/           shared core: SequencerCore, ISequencer, Event, ControlOutput, UI widgets
+core/haxe/worldofcake/bridge/    SequencerHarness.hx, shared by every harness
+core/native/                     shared native code: ControlThread, WorldOfCakeBridgeTypes.h (points,
+                                 commands, events), output mapping
+core/scripts/apps.sh, Apps.ps1   which apps a build includes, read from the manifests
+generated/<target>/              generated code per target, and <app>.hxml for JUCE/Rack (build output)
+generated/apps/                  the app lists generated from the manifests (build output)
+```
 
 ---
 
@@ -116,6 +124,7 @@ When porting an existing app, create its WoC implementation without changing the
 
 ```text
 apps/<app>/
+  manifest.edn     which targets the app is built for, its status and requirements
   app.edn          what the app is, for every target
   openfl.edn       OpenFL overlay (desktop geometry, presentation)
   openfl.layla     OpenFL panel layout
@@ -123,7 +132,28 @@ apps/<app>/
   juce.layla       only if the VST needs a different layout
   rack.edn         Rack overlay: model shape, :generate-views false, Rack panel schema
   rack.layla       Rack panel layout (millimetres)
+  web.edn          web overlay
   README.md        what differs between targets, and why
+```
+
+### 4.0 `manifest.edn`
+
+```clojure
+{:id "gbloink"                  ; = the folder name; lower case letters, digits, underscores
+ :name "Gbloink"
+ :description "Balls bounce around a play area and play notes when they collide."
+ :status :stable                ; or :incubating (built only with WOC_INCUBATING=1)
+ :requires #{}                  ; e.g. #{:goldenpond}: needs a GoldenPond checkout
+ :targets {:openfl {}
+           :juce {:plugin "Gbloink"}             ; CMake target WorldOfCakeGbloink
+           :rack {}
+           :web {:class "gbloink.web.GbloinkWeb"}}}
+```
+
+The generator checks every manifest against the app's files (each target's required files exist, the web class has its source, ids are valid) and writes `generated/apps/apps.{sh,json,cmake}`, which the build scripts read through `core/scripts/apps.sh` (bash) and `core/scripts/Apps.ps1` (PowerShell), and which `core/juce/CMakeLists.txt` includes. Build lists include stable apps, add incubating ones when `WOC_INCUBATING=1`, and skip (with a note) any app whose requirements are missing. Generation ignores requirements, since generated code needs none of them. The lists are regenerated whenever a manifest changes, or by hand:
+
+```bash
+java -cp vendor/layla/worldofcake-laylagen.jar clojure.main -m worldofcake.laylagen.apps --root .
 ```
 
 ### 4.1 `app.edn`
@@ -321,10 +351,10 @@ Every build is **generate, then compile**, and each target compiles against its 
 ```powershell
 .\generate.ps1 -App all -Target all          # or -App timeslider -Target rack
 .\generate.ps1 -Check                        # verify generated files are current
-.\build-headless.ps1 -Target interp          # model tests
+.\build-headless.ps1 -Target interp          # core's tests and each included app's
 .\run-openfl-preview.ps1 -App <app> -BuildOnly
-.\derivatives\juce\build-windows.ps1 -Plugin <Plugin> -Target WorldOfCake<Plugin>_All
-.\derivatives\vcvrack\build-rack-windows.ps1 -Module <app> -Install
+.\core\juce\build-windows.ps1 -App <app>
+.\core\rack\build-rack-windows.ps1 -Module <app> -Install
 ```
 
 `generate.sh` and the Linux scripts mirror these. The generator JAR changes only when the generator does; a new JAR is committed together with its `.sha256`. Exact toolchains and outputs: [`BUILD_INSTRUCTIONS.md`](BUILD_INSTRUCTIONS.md).
@@ -333,12 +363,14 @@ Every build is **generate, then compile**, and each target compiles against its 
 
 ## 11. Adding a new app: order of work
 
-1. **Model**: `Source/<app>/<App>Sequencer.hx` on `SequencerCore`, in an abstract space; headless tests in `Source/test/`.
-2. **Description**: `apps/<app>/app.edn`, `openfl.edn` + `openfl.layla`; generate; build the OpenFL preview with its View.
-3. **Native surface**: `<App>Harness.hx` and `<App>ControlRunner` (snapshots carry what views draw).
-4. **VST**: `juce.edn` (`{:extends :openfl}`), editor and processor from generated layout and metadata.
-5. **Rack**: `rack.edn` (model overlay, `:generate-views false`, panel schema) + `rack.layla`; module `src/` using generated positions; panel text in EDN, never in C++.
-6. **Docs**: `apps/<app>/README.md` (target differences), `OUTPUTS.md` beside the Rack module.
+1. **Manifest**: `apps/<app>/manifest.edn` with `:status :incubating` and the targets that exist so far (add each target as it lands).
+2. **Model**: `apps/<app>/haxe/<app>/<App>Sequencer.hx` on `SequencerCore`, in an abstract space; headless tests in `apps/<app>/test/` (a `*.hxml` there is run by every test runner; `test/native/*_test.cpp` likewise). Use `core/test/haxe/test/RealTimeCheck.hx` for a real-time test.
+3. **Description**: `apps/<app>/app.edn`, `openfl.edn` + `openfl.layla`; generate; build the OpenFL preview with its View.
+4. **Native surface**: `apps/<app>/haxe/worldofcake/bridge/<App>Harness.hx`; in `apps/<app>/native/`, `<App>ControlRunner`, `<App>BridgeTypes.h` (snapshots carry what views draw) and `<App>ControlIds.h`.
+5. **VST**: `juce.edn` (`{:extends :openfl}`), editor and processor from generated layout and metadata; `juce/plugin.cmake` calls `juce_add_plugin(WorldOfCake<Plugin> ...)`, adds its sources and calls `woc_juce_plugin(WorldOfCake<Plugin> <app>)`.
+6. **Rack**: `rack.edn` (model overlay, `:generate-views false`, panel schema) + `rack.layla`; module `src/` using generated positions; panel text in EDN, never in C++.
+7. **Stable**: set `:status :stable` when it is ready to ship.
+8. **Docs**: `apps/<app>/README.md` (target differences), `OUTPUTS.md` beside the Rack module.
 
 For audio apps, also follow §3a: define the native processing/payload contract, prove publication and DSP headlessly, then connect the common runner and target audio adapter. Reuse existing sequence playback for note-driven instruments. Add the shared pixel delegate only for apps that publish images. Describe audio I/O, parameters and lifecycle policy alongside the app/target metadata; do not invent unsupported generator keys or duplicate semantic tables in host code. Verify audio and persistence in the actual host in addition to the OpenFL model preview.
 
@@ -346,6 +378,7 @@ For audio apps, also follow §3a: define the native processing/payload contract,
 
 ## 12. Checklist of rules
 
+- [ ] Nothing outside `apps/<app>/` names the app: no core header, script or test lists it.
 - [ ] No model code imports `*LayoutGenerated` or composition classes.
 - [ ] No hard-coded control IDs, counts, colours, labels or millimetres in host code; use generated headers.
 - [ ] Persisted state stores model values with a version; old versions convert.

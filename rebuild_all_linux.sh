@@ -17,7 +17,24 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT"
 export WOC_GOLDENPOND=off
-APPS=(gbloink kdiagram tileland timeslider zewp)
+# The apps come from their manifests (core/scripts/apps.sh): stable ones; WOC_INCUBATING=1 adds
+# the incubating ones.
+WOC_ROOT="$ROOT"
+source "$ROOT/core/scripts/apps.sh"
+mapfile -t APPS < <(woc_apps all)
+mapfile -t OPENFL_APPS < <(woc_apps openfl)
+# Every Haxe test suite: core's, then each included app's ("suite|app").
+SUITES=()
+for suite in core/test/*.hxml; do SUITES+=("$suite|"); done
+for app in "${APPS[@]}"; do
+    for suite in "apps/$app/test/"*.hxml; do [[ -f "$suite" ]] && SUITES+=("$suite|$app"); done
+done
+# Run haxe on a "suite|app" entry, with the classpaths the app's requirements bring.
+haxe_suite() {
+    local suite="${1%|*}" app="${1#*|}"
+    # shellcheck disable=SC2046
+    haxe "$suite" $( [[ -n "$app" ]] && woc_app_haxe_args "$app" )
+}
 
 step() {
     printf '\n=== %s ===\n' "$1"
@@ -53,6 +70,7 @@ done
 
 step "Clean generated and build outputs"
 rm -rf build generated apps/*/openfl/Export website/site
+woc_load_apps
 
 step "Generate every app for every target"
 "$ROOT/generate.sh" all all
@@ -62,33 +80,41 @@ step "Verify generated outputs and Rack sources"
 
 step "Run native C++ unit tests"
 mkdir -p build/tests
-for test in core/test/native/*_test.cpp; do
+# Core's, then each app's (apps/<app>/test/native/*_test.cpp; generated code needs no requirement).
+NATIVE_TESTS=(core/test/native/*_test.cpp)
+for app in $(woc_apps all --ignore-requirements); do
+    for test in "apps/$app/test/native/"*_test.cpp; do [[ -f "$test" ]] && NATIVE_TESTS+=("$test"); done
+done
+for test in "${NATIVE_TESTS[@]}"; do
     name="$(basename "$test" .cpp)"
+    app_native="$(dirname "$test")/../../native"
     echo "--- $name ---"
-    g++ -std=c++17 -I core/native -I generated/rack/native "$test" -o "build/tests/$name"
+    g++ -std=c++17 -I core/native -I generated/rack/native -I "$app_native" "$test" -o "build/tests/$name"
     "build/tests/$name"
 done
 
 step "Run Haxe headless tests (interpreter)"
-for suite in core/test/*.hxml apps/*/test/*.hxml; do
+for entry in "${SUITES[@]}"; do
+    suite="${entry%|*}"
     grep -q '^[[:space:]]*--interp' "$suite" || continue
     echo "--- $(basename "$suite") ---"
-    haxe "$suite"
+    haxe_suite "$entry"
 done
 
 step "Run Haxe headless tests (native)"
-for suite in core/test/*.hxml apps/*/test/*.hxml; do
+for entry in "${SUITES[@]}"; do
+    suite="${entry%|*}"
     out="$(hxml_value "$suite" -cpp)"
     [[ -n "$out" ]] || continue
     echo "--- $(basename "$suite") ---"
-    haxe "$suite"
+    haxe_suite "$entry"
     # hxcpp names the executable after the main class.
     main="$(hxml_value "$suite" -main)"
     "$out/${main##*.}"
 done
 
 step "Build OpenFL Neko apps"
-for app in "${APPS[@]}"; do
+for app in "${OPENFL_APPS[@]}"; do
     echo "--- $app ---"
     haxelib run lime build "apps/$app/openfl/project.xml" neko
 done

@@ -1,8 +1,10 @@
 param(
     [ValidateSet("Release", "Debug")]
     [string]$Config = "Release",
-    [ValidateSet("Gbloink", "TimeSliders", "Goldenpond", "KDiagram", "Zewp")]
-    [string]$Plugin = "Gbloink",
+    # The app to build (apps\<app>\manifest.edn lists a juce target), e.g. gbloink.
+    [string]$App,
+    # Or its plugin name (the manifest's :juce :plugin), e.g. Gbloink. One of the two is needed.
+    [string]$Plugin,
     # A CMake target; defaults to the plugin's VST3 and standalone (WorldOfCake<Plugin>_All).
     [string]$Target,
     # A JUCE source checkout. Defaults to $env:WOC_JUCE_DIR, else JUCE $JuceVersion fetched into
@@ -21,7 +23,17 @@ $env:Path = $CanonicalPath
 
 $Root = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 $BuildRoot = Join-Path $Root "build\juce"
-$pluginDir = @{ Gbloink = "gbloink"; TimeSliders = "timeslider"; Goldenpond = "goldenpond"; KDiagram = "kdiagram"; Zewp = "zewp" }[$Plugin]
+# The app and its plugin name, from the app manifests.
+. (Join-Path $Root 'core\scripts\Apps.ps1')
+if (-not $App -and $Plugin) {
+    $App = (Get-WocManifests | Where-Object { $_.targets.juce -and $_.targets.juce.plugin -eq $Plugin } | Select-Object -First 1).id
+    if (-not $App) { throw "No app's manifest has the JUCE plugin '$Plugin'" }
+}
+if (-not $App) { throw 'Name the app to build: -App <app> (or -Plugin <plugin name>)' }
+$manifest = Get-WocApp $App
+if (-not $manifest.targets.juce) { throw "$App has no juce target (see its manifest.edn)" }
+$Plugin = $manifest.targets.juce.plugin
+$pluginDir = $App
 if (-not $Target) { $Target = "WorldOfCake${Plugin}_All" }
 $HxcppOutput = Join-Path $BuildRoot ("{0}\hxcpp" -f $pluginDir)
 $CMakeBuild = Join-Path $BuildRoot "cmake-vs2022"
@@ -80,13 +92,14 @@ if ($null -eq $HxcppObjectDir) {
 }
 
 # Point CMake at this plugin's hxcpp output for this configuration only; the other plugins keep
-# whatever an earlier run cached.
+# whatever an earlier run cached. Incubating apps' plugins are added only when building one.
 $CMakeName = $pluginDir.ToUpperInvariant()
 & $CMake -S $PSScriptRoot -B $CMakeBuild -G "Visual Studio 17 2022" -A x64 `
     "-DWOC_JUCE_DIR=$JuceDir" `
     "-DWOC_HXCPP_ROOT=$HxcppRoot" `
     "-DWOC_${CMakeName}_HXCPP_DIR=$HxcppOutput" `
-    "-DWOC_${CMakeName}_HXCPP_OBJECT_DIR=$($HxcppObjectDir.FullName)"
+    "-DWOC_${CMakeName}_HXCPP_OBJECT_DIR=$($HxcppObjectDir.FullName)" `
+    "-DWOC_INCUBATING=$(if ($manifest.status -eq 'incubating' -or $env:WOC_INCUBATING -eq '1') { 'ON' } else { 'OFF' })"
 if ($LASTEXITCODE -ne 0) { throw "CMake configure failed" }
 
 & $CMake --build $CMakeBuild --config $Config --target $Target

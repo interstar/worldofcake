@@ -1,7 +1,7 @@
 #pragma once
 
 #include "HarnessControlRunner.h"
-#include "WorldOfCakeBridgeTypes.h"
+#include "TimeSliderBridgeTypes.h"
 #include <worldofcake/bridge/TimeSliderHarness.h>
 
 #include <atomic>

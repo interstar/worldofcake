@@ -2,7 +2,7 @@
 #include <hx/Native.h>
 #include <HaxeRuntimeBoot.h>
 #include <GbloinkControlRunner.h>
-#include <WorldOfCakeControlIds.h>
+#include <GbloinkControlIds.h>
 #include <iostream>
 #include <fstream>
 #include <sstream>

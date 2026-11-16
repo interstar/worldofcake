@@ -1,5 +1,5 @@
 #pragma once
-#include "WorldOfCakeBridgeTypes.h"
+#include "GbloinkBridgeTypes.h"
 #include <juce_opengl/juce_opengl.h>
 #include <mutex>
 

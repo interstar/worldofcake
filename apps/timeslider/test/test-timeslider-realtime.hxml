@@ -1,0 +1,7 @@
+-cp core/haxe
+-cp core/test/haxe
+-cp apps/timeslider/haxe
+-cp apps/timeslider/test/haxe
+-cp generated/openfl/haxe
+-main test.TestTimeSliderRealTime
+--interp

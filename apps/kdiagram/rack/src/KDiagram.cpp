@@ -4,7 +4,7 @@
 #include <WocRackTiming.hpp>
 #include <WocRackTransport.hpp>
 #include <WocRackVoltage.hpp>
-#include <WorldOfCakeControlIds.h>
+#include <KDiagramControlIds.h>
 #include <worldofcake/generated/rack/kdiagram/KDiagramRackOutputsGenerated.h>
 #include <worldofcake/generated/rack/kdiagram/KDiagramRackLayoutGenerated.h>
 #include <worldofcake/generated/kdiagram/KdiagramControlMetadataGenerated.h>

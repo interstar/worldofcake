@@ -1,6 +1,7 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('gbloink', 'timeslider', 'goldenpond', 'kdiagram', 'tileland', 'zewp', 'quantum', 'sandsonify')]
+    # An app with an OpenFL target (apps\<app>\manifest.edn).
+    [Parameter(Mandatory = $true)]
     [string]$App,
     [switch]$BuildOnly,
     [ValidateSet('debug', 'release')]
@@ -10,10 +11,10 @@ param(
 $ErrorActionPreference = 'Stop'
 $repoRoot = $PSScriptRoot
 $env:WOC_NATIVE_INCLUDE = Join-Path $repoRoot 'core\native'
+. (Join-Path $repoRoot 'core\scripts\Apps.ps1')
+$manifest = Get-WocApp $App
+if (-not ($manifest.targets.PSObject.Properties.Name -contains 'openfl')) { throw "$App has no OpenFL target (see its manifest.edn)" }
 $projectFile = Join-Path $repoRoot "apps\$App\openfl\project.xml"
-if (-not (Test-Path -LiteralPath $projectFile)) {
-    throw "No standalone OpenFL preview has been migrated for '$App'."
-}
 
 # Always build, then launch the exe by full path ourselves: `openfl test` launches it by
 # bare name through cmd, which fails when NoDefaultCurrentDirectoryInExePath is set.

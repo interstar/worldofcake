@@ -4,18 +4,29 @@ param(
     [string] $Target = "all"
 )
 
-# Runs every Haxe headless test under core/test and apps/<app>/test: the --interp suites in the interpreter, and the
+# Runs every Haxe headless test under core/test and apps/<app>/test (the apps this build includes): the --interp suites in the interpreter, and the
 # -cpp suites compiled with hxcpp (MSVC) and then run. Generate first (they use generated/openfl).
 
 $ErrorActionPreference = "Stop"
 $repoRoot = $PSScriptRoot
+# Core's suites, then those of each app this build includes (core\scripts\Apps.ps1). Each suite
+# remembers its app, whose requirements may add classpaths (Get-WocAppHaxeArgs).
+. (Join-Path $repoRoot 'core\scripts\Apps.ps1')
 $suites = @()
-$suites += Get-ChildItem -LiteralPath (Join-Path $repoRoot "core\test") -Filter "*.hxml"
-Get-ChildItem -LiteralPath (Join-Path $repoRoot "apps") -Directory | ForEach-Object {
-    $t = Join-Path $_.FullName 'test'
-    if (Test-Path -LiteralPath $t) { $suites += Get-ChildItem -LiteralPath $t -Filter "*.hxml" }
+foreach ($file in Get-ChildItem -LiteralPath (Join-Path $repoRoot "core\test") -Filter "*.hxml" | Sort-Object Name) {
+    $suites += [pscustomobject]@{ FullName = $file.FullName; Name = $file.Name; App = $null }
 }
-$suites = $suites | Sort-Object Name
+foreach ($app in Get-WocApps) {
+    $t = Join-Path $repoRoot "apps\$app\test"
+    if (-not (Test-Path -LiteralPath $t)) { continue }
+    foreach ($file in Get-ChildItem -LiteralPath $t -Filter "*.hxml" | Sort-Object Name) {
+        $suites += [pscustomobject]@{ FullName = $file.FullName; Name = $file.Name; App = $app }
+    }
+}
+
+function Get-SuiteHaxeArgs($suite) {
+    if ($suite.App) { @(Get-WocAppHaxeArgs $suite.App) } else { @() }
+}
 
 function Get-HxmlValue([string]$hxmlPath, [string]$flag) {
     foreach ($line in Get-Content -LiteralPath $hxmlPath) {
@@ -29,18 +40,9 @@ function Invoke-HaxeInterpreterTests {
     try {
         foreach ($suite in $suites | Where-Object { Select-String -LiteralPath $_.FullName -Pattern '^\s*--interp' -Quiet }) {
             Write-Host "--- $($suite.Name) ---"
-            & haxe $suite.FullName
+            $extra = Get-SuiteHaxeArgs $suite
+            & haxe $suite.FullName @extra
             if ($LASTEXITCODE -ne 0) { throw "$($suite.Name) failed with exit code $LASTEXITCODE" }
-        }
-
-        $goldenpondRoot = if ($env:GOLDENPOND_ROOT) { $env:GOLDENPOND_ROOT } else { Join-Path (Split-Path $repoRoot -Parent) 'goldenpond\goldenpond' }
-        $goldenpondSource = Join-Path $goldenpondRoot 'current\haxe\src\goldenpond'
-        # Goldenpond needs its own (external) library checkout; WOC_GOLDENPOND=off skips it.
-        if ($env:WOC_GOLDENPOND -ne 'off' -and (Test-Path -LiteralPath $goldenpondSource)) {
-            & haxe --interp -cp (Join-Path $repoRoot 'core\haxe') -cp (Join-Path $repoRoot 'apps\goldenpond\haxe') -cp (Join-Path $repoRoot 'apps\goldenpond\test\haxe') -cp (Join-Path $repoRoot 'generated\openfl\haxe') -cp $goldenpondSource --main test.TestGoldenpondScoreCompiler
-            if ($LASTEXITCODE -ne 0) { throw "Goldenpond compiler test failed with exit code $LASTEXITCODE" }
-        } else {
-            Write-Warning "Skipping the Goldenpond compiler test (no checkout at $goldenpondSource, or WOC_GOLDENPOND=off)."
         }
     }
     finally {
@@ -63,7 +65,8 @@ function Invoke-HxcppNativeTests {
         foreach ($suite in $suites | Where-Object { Get-HxmlValue $_.FullName '-cpp' }) {
             Write-Host "--- $($suite.Name) ---"
             # NO_AUTO_MSVC: hxcpp's own Visual Studio detection loses the compiler environment here.
-            & cmd.exe /d /c "call `"$vcvars`" && haxe $($suite.FullName) -D NO_AUTO_MSVC -D HXCPP_M64"
+            $extra = (Get-SuiteHaxeArgs $suite | ForEach-Object { "`"$_`"" }) -join ' '
+            & cmd.exe /d /c "call `"$vcvars`" && haxe $($suite.FullName) $extra -D NO_AUTO_MSVC -D HXCPP_M64"
             if ($LASTEXITCODE -ne 0) { throw "$($suite.Name) failed to build (exit code $LASTEXITCODE)" }
 
             # hxcpp names the executable after the main class.

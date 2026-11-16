@@ -152,11 +152,12 @@ The generic `ISequencer.correctInputNote()` capability returns its input
 unchanged by default. Goldenpond overrides it with `GoldenData.correct()`,
 which uses the active chord's scale and optional melodic direction.
 
-`test-goldenpond-linux.sh` is an optional local-source test entry point. It
-uses `GOLDENPOND_ROOT` when set, otherwise the expected sibling checkout path.
-The main Linux rebuild invokes it only when the Goldenpond source directory is
-present and prints a warning otherwise. The Windows headless test wrapper has
-the same optional behavior.
+The score compiler test is an ordinary app test,
+`apps/goldenpond/test/test-goldenpond-score-compiler.hxml`. Goldenpond's
+manifest declares `:requires #{:goldenpond}`, so the test runners add the
+GoldenPond source classpath (`GOLDENPOND_ROOT`, otherwise the expected sibling
+checkout) and skip Goldenpond, with a note, when the checkout is missing or
+`WOC_GOLDENPOND=off` (see `core/scripts/apps.sh`).
 
 ## Target Behaviour
 

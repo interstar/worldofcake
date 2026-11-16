@@ -1,0 +1,8 @@
+;; What World of Cake builds for this app. See docs/APP_TARGETS.md, "App manifests".
+{:id "zewp"
+ :name "Zewp"
+ :description "Line agents that turn at obstacles and emit MIDI CC."
+ :status :stable
+ :targets {:openfl {}
+           :juce {:plugin "Zewp"}
+           :rack {}}}

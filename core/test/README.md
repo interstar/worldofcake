@@ -1,6 +1,6 @@
-# Haxe Test Descriptors
+# Core tests
 
-These HXML files are test entrypoints for the World of Cake Haxe code.
+These are core's own tests; they use no app (`haxe/test/QuietSequencer.hx` stands in for one). Each app's tests are in `apps/<app>/test/`, and the test runners (`rebuild_all_linux.sh`, `build-headless.ps1`) run core's and every included app's. `haxe/test/RealTimeCheck.hx` is the shared real-time check the apps' `test-<app>-realtime.hxml` use.
 
 Run them from the repository root, for example:
 

@@ -1,0 +1,9 @@
+;; What World of Cake builds for this app. See docs/APP_TARGETS.md, "App manifests".
+{:id "timeslider"
+ :name "TimeSliders"
+ :description "Time-to-target tracks emitting MIDI CC."
+ :status :stable
+ :targets {:openfl {}
+           :juce {:plugin "TimeSliders"}
+           :rack {}
+           :web {:class "timeslider.web.TimeSliderWeb"}}}

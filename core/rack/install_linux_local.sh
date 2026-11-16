@@ -1,41 +1,31 @@
 #!/usr/bin/env bash
-# Build, install, and refresh local Linux VCV Rack plugin folders for World of Cake.
+# Build, install, and refresh local Linux VCV Rack plugin folders for World of Cake: every module
+# build_all.sh builds. Each one's package name comes from its rack/plugin.json (slug and version).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
+WOC_ROOT="$(cd "$ROOT/../.." && pwd)"
 PLUGIN_DIR="${WOC_RACK_PLUGIN_DIR:-$HOME/.local/share/Rack2/plugins-lin-x64}"
+source "$WOC_ROOT/core/scripts/apps.sh"
 
-MODULES=(gbloink timeslider kdiagram tileland zewp galileo)
-PLUGIN_NAMES=(
-  WorldOfCake-Gbloink
-  WorldOfCake-TimeSlider
-  WorldOfCake-KDiagram
-  WorldOfCake-TileLand
-  WorldOfCake-Zewp
-  WorldOfCake-Galileo
-)
-PLUGIN_PACKAGES=(
-  WorldOfCake-Gbloink-2.0.1-lin-x64.vcvplugin
-  WorldOfCake-TimeSlider-2.0.0-lin-x64.vcvplugin
-  WorldOfCake-KDiagram-2.0.0-lin-x64.vcvplugin
-  WorldOfCake-TileLand-2.0.2-lin-x64.vcvplugin
-  WorldOfCake-Zewp-2.0.0-lin-x64.vcvplugin
-  WorldOfCake-Galileo-2.0.0-lin-x64.vcvplugin
-)
-GOLDENPOND_ROOT="${GOLDENPOND_ROOT:-$ROOT/../../../goldenpond/goldenpond}"
-# Goldenpond needs its own (external) library checkout; WOC_GOLDENPOND=off skips it.
-if [[ "${WOC_GOLDENPOND:-}" != off && -d "$GOLDENPOND_ROOT/current/haxe/src/goldenpond" ]]; then
-  MODULES+=(goldenpond)
-  PLUGIN_NAMES+=(WorldOfCake-Goldenpond)
-  PLUGIN_PACKAGES+=(WorldOfCake-Goldenpond-2.0.0-lin-x64.vcvplugin)
-else
-  echo "Goldenpond source not found at $GOLDENPOND_ROOT; skipping Rack Goldenpond installation."
-fi
+# A top-level string field of apps/<app>/rack/plugin.json (the first occurrence: modules come later).
+plugin_field() {
+  grep -o "\"$2\" *: *\"[^\"]*\"" "$WOC_ROOT/apps/$1/rack/plugin.json" | head -n 1 | sed 's/.*"\([^"]*\)"$/\1/'
+}
 
-if [[ ${#MODULES[@]} -ne ${#PLUGIN_NAMES[@]} || ${#MODULES[@]} -ne ${#PLUGIN_PACKAGES[@]} ]]; then
-  echo "Module/package table length mismatch" >&2
-  exit 1
-fi
+mapfile -t MODULES < <(woc_apps rack)
+PLUGIN_NAMES=()
+PLUGIN_PACKAGES=()
+for module in "${MODULES[@]}"; do
+  slug="$(plugin_field "$module" slug)"
+  version="$(plugin_field "$module" version)"
+  if [[ -z "$slug" || -z "$version" ]]; then
+    echo "apps/$module/rack/plugin.json has no slug or version" >&2
+    exit 1
+  fi
+  PLUGIN_NAMES+=("$slug")
+  PLUGIN_PACKAGES+=("$slug-$version-lin-x64.vcvplugin")
+done
 
 echo "Building and installing plugin archives into: $PLUGIN_DIR"
 "$ROOT/build_all.sh" install
@@ -47,9 +37,7 @@ for plugin_name in "${PLUGIN_NAMES[@]}"; do
   rm -rf "$PLUGIN_DIR/$plugin_name"
 done
 
-for i in "${!MODULES[@]}"; do
-  module="${MODULES[$i]}"
-  package="${PLUGIN_PACKAGES[$i]}"
+for package in "${PLUGIN_PACKAGES[@]}"; do
   archive="$PLUGIN_DIR/$package"
   if [[ ! -f "$archive" ]]; then
     echo "Missing installed package: $archive" >&2

@@ -14,7 +14,8 @@ Layout:
     content/     optional per-app markdown intros (source, not uploaded)
     site/        generated, deployable output (upload only this)
 
-Requires Haxe with the Lime/OpenFL haxelibs. Goldenpond is included only when its
+Requires Haxe with the Lime/OpenFL haxelibs. The apps and their descriptions come
+from their manifests (apps/<app>/manifest.edn); Goldenpond is included only when its
 external library checkout is present, and not when WOC_GOLDENPOND=off.
 """
 
@@ -34,21 +35,39 @@ CONTENT = os.path.join(WEBSITE, "content")
 EMBED = os.path.join(SITE, "embed")
 EMBED_APPS = os.path.join(EMBED, "apps")
 
-APPS = ["gbloink", "zewp", "kdiagram", "tileland", "timeslider"]
-GOLDENPOND_SRC = os.path.join(
-    ROOT, "..", "goldenpond", "goldenpond", "current", "haxe", "src", "goldenpond"
-)
-if os.environ.get("WOC_GOLDENPOND") != "off" and os.path.isdir(GOLDENPOND_SRC):
-    APPS.append("goldenpond")
+# The apps with an OpenFL target that this build includes, from their manifests
+# (apps/<app>/manifest.edn), by the rules every build script uses (core/scripts/apps.sh):
+# stable apps, incubating ones with WOC_INCUBATING=1, none whose requirements are missing
+# (e.g. Goldenpond without its checkout, or with WOC_GOLDENPOND=off).
+def included_apps(target):
+    apps_json = os.path.join(ROOT, "generated", "apps", "apps.json")
+    jar = os.path.join(ROOT, "vendor", "layla", "worldofcake-laylagen.jar")
+    subprocess.run(["java", "-cp", jar, "clojure.main", "-m", "worldofcake.laylagen.apps", "--root", ROOT],
+                   check=True, stdout=subprocess.DEVNULL)
+    with open(apps_json, encoding="utf-8") as f:
+        manifests = json.load(f)["apps"]
+    goldenpond = os.environ.get("GOLDENPOND_ROOT") or os.path.join(ROOT, "..", "goldenpond", "goldenpond")
+    available = {
+        "goldenpond": os.environ.get("WOC_GOLDENPOND") != "off"
+        and os.path.isdir(os.path.join(goldenpond, "current", "haxe", "src", "goldenpond")),
+    }
+    chosen = []
+    for app in manifests:
+        if target not in app["targets"]:
+            continue
+        if app["status"] == "incubating" and os.environ.get("WOC_INCUBATING") != "1":
+            continue
+        missing = [r for r in app["requires"] if not available.get(r)]
+        if missing:
+            print(f"Skipping {app['id']}: needs {', '.join(missing)}")
+            continue
+        chosen.append(app)
+    return chosen
 
-DESCRIPTIONS = {
-    "gbloink": "Bouncing balls that emit MIDI notes when they collide.",
-    "zewp": "Line agents that turn at obstacles and emit MIDI CC.",
-    "kdiagram": "A network of nodes walked by statistical cursors.",
-    "tileland": "A Truchet-tile maze with three moving cursors.",
-    "timeslider": "Time-to-target tracks emitting MIDI CC.",
-    "goldenpond": "A text-driven multi-part looping note sequencer.",
-}
+
+INCLUDED = included_apps("openfl")
+APPS = [a["id"] for a in INCLUDED]
+DESCRIPTIONS = {a["id"]: a["description"] for a in INCLUDED}
 
 
 def parse_project(app):

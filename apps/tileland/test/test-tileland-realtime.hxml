@@ -1,0 +1,7 @@
+-cp core/haxe
+-cp core/test/haxe
+-cp apps/tileland/haxe
+-cp apps/tileland/test/haxe
+-cp generated/openfl/haxe
+-main test.TestTileLandRealTime
+--interp

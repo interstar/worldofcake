@@ -1,6 +1,4 @@
 -cp core/haxe
 -cp core/test/haxe
--cp apps/gbloink/haxe
--cp generated/openfl/haxe
 -main test.TestSequencerCoreStatus
 --interp

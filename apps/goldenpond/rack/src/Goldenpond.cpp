@@ -4,7 +4,7 @@
 #include <WocRackTiming.hpp>
 #include <WocRackTransport.hpp>
 #include <WocRackVoltage.hpp>
-#include <WorldOfCakeControlIds.h>
+#include <GoldenpondControlIds.h>
 #include <worldofcake/generated/rack/goldenpond/GoldenpondRackLayoutGenerated.h>
 #include <worldofcake/generated/goldenpond/GoldenpondControlMetadataGenerated.h>
 #include <asset.hpp>

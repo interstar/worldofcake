@@ -1,0 +1,9 @@
+;; What World of Cake builds for this app. See docs/APP_TARGETS.md, "App manifests".
+{:id "gbloink"
+ :name "Gbloink!"
+ :description "Bouncing balls that emit MIDI notes when they collide."
+ :status :stable
+ :targets {:openfl {}
+           :juce {:plugin "Gbloink"}
+           :rack {}
+           :web {:class "gbloink.web.GbloinkWeb"}}}

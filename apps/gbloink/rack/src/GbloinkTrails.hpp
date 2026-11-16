@@ -1,6 +1,6 @@
 #pragma once
 #include <rack.hpp>
-#include <WorldOfCakeBridgeTypes.h>
+#include <GbloinkBridgeTypes.h>
 #include <memory>
 
 /** Editor-only appearance settings; deliberately outside the musical model/audio path. */

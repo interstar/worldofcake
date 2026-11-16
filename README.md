@@ -32,3 +32,32 @@ I'm putting this on github and gitlab just to have a public URL for the code rig
 
 This code is written with AI. This codebase has been touched by Codex, Claude, DeepSeek and Cursor.  I, as human overseer, pay close attention to the data-structures and the interfaces between the modules. I am on top of the overall architecture of the system. But I do not review every individual line of code.
 
+## Licence
+
+Copyright (C) 2025–2026 Phil Jones.
+
+World of Cake is free software: you can redistribute it and/or modify it under the terms of
+the GNU Affero General Public License as published by the Free Software Foundation,
+either version 3 of the License, or (at your option) any later version. It is
+distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even
+the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See
+[LICENSE](LICENSE) for the full text.
+
+**Additional permission under GNU AGPL version 3 section 7.** If you modify this
+Program, or any covered work, by linking or combining it with Clojure, ClojureScript,
+instaparse, or any other library licensed under the Eclipse Public License version 1.0
+or 2.0 (or a modified version of such a library), containing parts covered by the terms
+of that licence, the licensors of this Program grant you additional permission to convey
+the resulting work. Corresponding Source for a non-source form of such a combination
+shall include the source code for the parts of those libraries used as well as that of
+the covered work.
+
+That permission is for the layout generator (`laylagen/`) and its prebuilt JAR
+(`vendor/layla/worldofcake-laylagen.jar`), which are written in Clojure and bundle
+Clojure and instaparse; see [vendor/layla/THIRD-PARTY.md](vendor/layla/THIRD-PARTY.md).
+The apps themselves don't use them.
+
+Other third-party parts keep their own licences: the DejaVu Sans font
+([vendor/fonts/DejaVuSans-LICENSE.txt](vendor/fonts/DejaVuSans-LICENSE.txt)), and the SDKs
+fetched at build time (JUCE, VCV Rack SDK, Haxe, hxcpp, OpenFL, Lime), none of which are
+in this repo.

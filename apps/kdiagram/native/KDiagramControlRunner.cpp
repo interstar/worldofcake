@@ -1,5 +1,5 @@
 #include "KDiagramControlRunner.h"
-#include "WorldOfCakeControlIds.h"
+#include "KDiagramControlIds.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>

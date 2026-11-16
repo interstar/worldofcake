@@ -1,0 +1,7 @@
+;; What World of Cake builds for this app. See docs/APP_TARGETS.md, "App manifests".
+{:id "tileland"
+ :name "TileLand"
+ :description "A Truchet-tile maze with three moving cursors."
+ :status :stable
+ :targets {:openfl {}
+           :rack {}}}

@@ -38,7 +38,7 @@
 <header>
   <h1>World of Cake: web panels</h1>
   <button id="run">Start</button>
-  <span class="hint">Click in the Gbloink area to add or remove blocks. Every control works as it does in the plugin.</span>
+  <span class="hint">Every world in the bundle, with its panel. Click in a play area as you would in the plugin (in Gbloink: add or remove blocks).</span>
 </header>
 <main id="panels"></main>
 <script src="../../build/web/woc.js"></script>
@@ -89,9 +89,14 @@ function addWorld(title, world, { sound = true, showOutputs = false } = {}) {
   worlds.push(entry);
 }
 
-addWorld('Gbloink', new WoC.Gbloink());
-addWorld('K-Diagram', new WoC.KDiagram(), { sound: false, showOutputs: true });
-addWorld('TimeSliders', new WoC.TimeSlider(), { sound: false, showOutputs: true });
+// Every world the bundle holds (the apps whose manifests list the web target). A world
+// with control outputs shows them and starts silent; a note world starts with sound.
+for (const [name, World] of Object.entries(WoC)) {
+  if (typeof World !== 'function' || typeof World.prototype.advanceTime !== 'function') continue;
+  const world = new World();
+  const controls = world.outputIds().length > 0;
+  addWorld(name, world, { sound: !controls, showOutputs: controls });
+}
 
 let running = false;
 const runButton = document.getElementById('run');
