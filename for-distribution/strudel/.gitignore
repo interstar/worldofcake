@@ -1,0 +1,5 @@
+# Generated: the combined Strudel tree (rebuilt by scripts/prepare.sh) and the static
+# sites (dist/: root build; build/: builds for sites that mount wocstrudel).
+/strudel/
+/dist/
+/build/

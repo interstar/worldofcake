@@ -1,0 +1,8 @@
+# Upstream versions this integration builds. Written by scripts/update.sh.
+# STRUDEL_SHA is what scripts/build.sh checks out. GOLDENPOND_SEEN records which
+# GoldenPond version was present when the lock was updated (builds use the working
+# tree in GOLDENPOND_ROOT; "+dirty" = uncommitted changes). WoC is this repo.
+STRUDEL_URL=https://codeberg.org/uzu/strudel.git
+STRUDEL_SHA=0cb6341299229f739b5090be93528bb4f170d855
+GOLDENPOND_SEEN=2d9609e5e9c8ce442b9cbed82568a74d39f121ba+dirty
+UPDATED=2026-11-14T01:12:21Z

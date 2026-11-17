@@ -11,6 +11,8 @@ WoC's main targets are currently :
 * [JUCE](https://juce.com/) / VST. JUCE is the standard C++ framework for writing VST plugins for DAWs such as FL Studio and Ableton.
 * [VCV Rack](https://vcvrack.com/). Rack is a popular open-source virtual modular synthesizer. Again, the framework uses C++. 
 
+* [Strudel](https://strudel.cc/), the live-coding environment in the browser: [`for-distribution/strudel`](for-distribution/strudel/README.md) builds a Strudel with the WoC worlds (and [GoldenPond](https://github.com/interstar/golden-pond)) built in, whose patterns can play and read them.
+
 In future we will be looking into some of the new browser-based DAWs 
 
  
@@ -20,7 +22,7 @@ See the [architecture overview](docs/architecture.md) for architectural overview
 
 `core/` holds shared code (Haxe framework under `core/haxe/`, native C++ bridge under `core/native/`); each app lives in a vertical slice under `apps/<app>/` (`haxe/`, `native/`, `openfl/`, `juce/`, `rack/`, `test/`).
 
-`bridge/` directory is for C++ and connections to the Haxe.
+Each app declares the targets it is built for in `apps/<app>/manifest.edn`; the build scripts read the manifests, so adding or removing an app folder needs no other change (see [docs/WRITING_WOC_APPS.md](docs/WRITING_WOC_APPS.md)). `for-distribution/` holds distributions that combine WoC with other projects: currently Strudel.
 
 Target-specific shared infrastructure lives under `core/<target>/` (`openfl/`, `juce/`, `rack/`); fetched SDK caches live under `cache/`. 
 
