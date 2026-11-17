@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Assemble the combined Strudel tree in ./strudel from scratch:
 #   1. clean Strudel checkout at the locked commit (+ pnpm install when needed)
-#   2. GoldenPond: build goldenpond.js, apply gp4strudel/patch.sh
+#   2. GoldenPond, in a temporary clone at the locked commit: build goldenpond.js, apply
+#      gp4strudel/patch.sh
 #   3. World of Cake: build the web bundle (core/web/build-web.sh), copy it in
 #   4. our own files and insertions from woc4strudel/
 # build.sh and dev.sh run this first. Re-running always starts from a clean tree.
@@ -19,7 +20,6 @@ for arg in "$@"; do
 done
 
 pnpm_or_die
-[[ -d "$GP4STRUDEL" ]] || die "GoldenPond's gp4strudel not found at $GP4STRUDEL (set GOLDENPOND_ROOT)"
 [[ -f "$WOC_DIR/core/web/build-web.sh" ]] || die "World of Cake web target not found in $WOC_DIR"
 
 SHA="$(lock_get STRUDEL_SHA)"
@@ -46,7 +46,8 @@ if [[ ! -f "$STAMP" ]] || ! cmp -s "$STAMP" "$STRUDEL_DIR/pnpm-lock.yaml"; then
   cp "$STRUDEL_DIR/pnpm-lock.yaml" "$STAMP"
 fi
 
-# 2. GoldenPond.
+# 2. GoldenPond, in its temporary clone (or GOLDENPOND_ROOT).
+goldenpond_checkout
 if ! $SKIP_HAXE || [[ ! -f "$GP_HAXE/out/js/goldenpond.js" ]]; then
   step "GoldenPond: haxe js-site.hxml → out/js/goldenpond.js"
   (cd "$GP_HAXE" && haxe js-site.hxml)
@@ -79,5 +80,5 @@ printf "// Written by scripts/prepare.sh.\nexport const strudelCommit = '%s';\ne
 
 step "Prepared $STRUDEL_DIR"
 echo "  Strudel    $SHA"
-echo "  GoldenPond $(tree_version "$GOLDENPOND_DIR")"
+echo "  GoldenPond $GOLDENPOND_VERSION"
 echo "  WoC        $(tree_version "$WOC_DIR")"
