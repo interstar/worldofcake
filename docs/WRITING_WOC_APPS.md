@@ -278,7 +278,7 @@ The generator is a Clojure program whose source lives in this repository under `
 | `<App>LayoutGenerated.hx`, `<App>CompositionGenerated.hx` | Haxe | OpenFL views only: rectangles and widget construction |
 | `juce/<app>/LayoutGenerated.h` | C++ | JUCE editor: rectangles, boxes, lane regions |
 | `rack/<app>/<App>RackLayoutGenerated.h` | C++ | Rack widget: play area, control centres, socket positions |
-| `rack/<app>/<App>RackOutputsGenerated.h` | C++ | Rack: output labels and voltage laws |
+| `rack/<app>/<App>RackOutputsGenerated.h` | C++ | Rack: output count and labels |
 | `apps/<app>/rack/generated/<Slug>.svg` | SVG | Rack panel artwork |
 
 Everything generated is deterministic; `-Check` verifies without writing. Generated files are never edited by hand.
@@ -316,7 +316,7 @@ Everything generated is deterministic; `-Check` verifies without writing. Genera
 
 - Panel height is always 128.5 mm (3U); width a multiple of 5.08 mm (1 HP).
 - `rack.layla` lays out the panel in millimetres: `title`, `playarea`, control groups, `patchbay`, spacers.
-- Sockets: each patch-bay output has `:cpp-id`, `:socket-mm`, `:config-label` and a `:voltage-law` (`:gate-10v-pulse`, `:pitch-1v-oct`, `:velocity-10v`, `:midi7-unipolar-10v`, ...).
+- Sockets: each patch-bay output has `:cpp-id`, `:socket-mm`, `:config-label` and a `:voltage-law` (`:gate-10v-pulse`, `:pitch-1v-oct`, `:velocity-10v`, `:midi7-unipolar-10v`, ...). The generator doesn't read the voltage law; the module's C++ applies it (see `APP_TARGETS.md`, *Rack outputs and voltages*).
 - Rack lanes and voices are CV, not MIDI: Rack overlays remove MIDI-only controls (channel/CC selectors).
 
 ### 9.2 C++ widget conventions

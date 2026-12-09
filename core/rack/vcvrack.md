@@ -1,5 +1,14 @@
 # VCV Rack Plugin Development: A Comprehensive Guide
 
+> **World of Cake note.** This is a general guide to the VCV Rack SDK, not to how WoC builds modules. WoC does several things here differently:
+>
+> - WoC panels are **generated** from `apps/<app>/rack.edn` and `rack.layla` (text flattened to paths at build time), never drawn in Inkscape.
+> - WoC modules are **not scaffolded** with `helper.py`. Each is `apps/<app>/rack/` with a short `Makefile` that includes `core/rack/common/plugin.mk`.
+> - WoC modules are built with `core/rack/build_module.sh`, not plain `make` in a module folder.
+> - WoC modules run the Haxe model on a control thread behind the native runner; `process()` never calls Haxe.
+>
+> For WoC work, read `docs/WRITING_WOC_APPS.md` §9, `docs/GUIDE_ADAPTING_WOC_TO_VCV_RACK.md` and `docs/APP_TARGETS.md` (*Rack outputs and voltages*). Use this file for Rack background: the module API, voltage standards and plugin locations.
+
 VCV Rack is a virtual modular synthesizer that models **Eurorack standards**, where discrete **modules** are interconnected via virtual cables carrying **voltages**. A **plugin** is a software unit that can contain multiple modules. This guide provides the technical specifications and workflow required for both human developers and coding agents to build plugins using the VCV Rack SDK.
 
 ---

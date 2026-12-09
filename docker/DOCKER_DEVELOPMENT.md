@@ -11,6 +11,7 @@ The image contains:
 - OpenFL 9.3.4;
 - Java 11;
 - Python 3 (website previews), Node.js (web smoke tests) and zstd (Rack packages);
+- the OpenGL development library (Rack plugins link against `libGL`);
 - a self-contained WorldOfCake/Layla layout-generator JAR (Layla parser + generator + Clojure + Instaparse);
 - the Linux Rack 2.6.6 SDK.
 

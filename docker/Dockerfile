@@ -18,6 +18,7 @@ RUN apt-get update \
         gcc \
         git \
         jq \
+        libgl-dev \
         make \
         neko \
         nodejs \

@@ -46,6 +46,47 @@ What a target may vary:
 - **Presentation**: colours, `:show-label`, icons, boxes, padding, presentation styles, window/panel size.
 - **Host specifics**: Rack's patch bay, sockets and voltage laws; which outputs become VST parameters; transport policy.
 
+## 3a. The targets
+
+| Target | What it is | Panel | Output | Shared code | Per app | Builds on |
+| --- | --- | --- | --- | --- | --- | --- |
+| `openfl` | The reference UI: a desktop (Neko, native) or HTML5 app, used to prototype interaction | generated from `openfl.layla` | MIDI events to a monitor (preview mode prints them) | `core/haxe/worldofcake/ui/`, `core/openfl/` | `apps/<app>/haxe/`, `apps/<app>/openfl/project.xml` | Linux, Windows |
+| `juce` | VST3 MIDI-effect and standalone plugins for DAWs | the OpenFL panel (`juce.edn` extends `openfl`), drawn with JUCE components | MIDI notes and CCs; control outputs as host parameters | `core/juce/`, `core/native/` | `apps/<app>/juce/`, `apps/<app>/native/` | Windows |
+| `rack` | VCV Rack 2 modules | its own: `rack.layla` and the Rack schema in `rack.edn`, generated as an SVG | voltages on output sockets (below) | `core/rack/`, `core/native/` | `apps/<app>/rack/`, `apps/<app>/native/` | Linux, Windows |
+| `web` | A plain-JS bundle, no OpenFL, for web pages and Strudel | the OpenFL panel with Canvas2D widgets | JS event objects and output values, for the host page to play | `core/web/` | `apps/<app>/web/` | anywhere with Haxe and Node |
+
+The model (`apps/<app>/haxe/`, on `core/haxe/`) is the same Haxe code everywhere. The OpenFL and web targets run it in-process. JUCE and Rack compile it with hxcpp and run it on a control thread behind the native runner (`architecture.md` §11). Each app's `manifest.edn` lists which targets it has.
+
+### Rack outputs and voltages
+
+Rack has no MIDI inside a patch, so a Rack module turns the model's output into voltages on sockets. WoC defines `Event`s and control outputs, not jacks, so each module decides its jacks and documents them.
+
+- **Panel size:** 128.5 mm high; width in HP (1 HP = 5.08 mm), wider when a module needs more sockets or controls. The generator draws the panel from `rack.edn` (`:geometry`, `:patch-bay`).
+- **Sockets are declared in `rack.edn`.** Each patch-bay output has a `:cpp-id`, `:socket-mm`, `:config-label` and a `:voltage-law`. The generator emits the labels (`<App>RackOutputsGenerated.h`) and positions (`<App>RackLayoutGenerated.h`). `--check` verifies the module's `OutputIds`, `configOutput` labels and socket coordinates against them.
+- **The voltage law is applied by hand.** The generator does not read `:voltage-law`; the module's C++ applies it with the helpers in `core/rack/common/WocRackVoltage.hpp` (on `core/native/WorldOfCakeOutputMapping.h`). Keep the two in agreement.
+
+The laws in use:
+
+| `:voltage-law` | Voltage | Helper | Used by |
+| --- | --- | --- | --- |
+| `:midi7-unipolar-10v` | a 7-bit value 0..127 → 0..10 V | `midi7ToUnipolar10V` | TimeSlider lanes, TileLand cursor X/Y, Zewp X |
+| `:inverted-midi7-unipolar-10v` | as above, inverted (127 → 0 V) | | Zewp Y |
+| `:unipolar-10v` | a 0..1 value → 0..10 V | | K-Diagram cursor X/Y |
+| `:pitch-1v-oct` | MIDI note → 1 V/oct, middle C (note 60) = 0 V | `midiNoteToOneVoltPerOctave` | Gbloink, K-Diagram, Goldenpond |
+| `:velocity-10v` | note velocity 0..127 → 0..10 V | `midi7ToUnipolar10V` | Gbloink |
+| `:gate-10v-pulse` | note gate: 10 V while the voice's notes sound (the model's note length), dropping low for 1 ms when a new note starts on a high gate | `RetriggerGate`, `gate10V` | Gbloink, K-Diagram, Goldenpond |
+| `:gate-10v-level` | 10 V while a condition holds | `gate10V` | Zewp "in front" gates |
+
+`:gate-10v-pulse` is a historical name: since notes gained lengths, these gates are held for the note, not pulsed.
+
+The general Rack norms the laws follow are: CV 0..10 V unipolar (or ±5 V bipolar), gates and triggers at 10 V, audio around ±5 V. Control outputs (`architecture.md`, *Control outputs*) go out as `10 V × value`. Pitch and gate are held between notes.
+
+**Every Rack module documents its jacks** in `apps/<app>/rack/OUTPUTS.md`, which is the contract for the panel and for testing in Rack. It lists:
+
+- each output in jack order, with its label, gate or CV, voltage range and law;
+- how the model's events or control outputs map onto it (`Event.type`, `data1`..`data3`, or the output index);
+- gate behaviour (held, retriggered).
+
 ## 4. Source layout
 
 ```text

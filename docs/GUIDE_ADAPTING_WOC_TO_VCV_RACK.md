@@ -2,7 +2,7 @@
 
 > **Start with [`WRITING_WOC_APPS.md`](WRITING_WOC_APPS.md)**, which defines how Rack panels are described (`apps/<app>/rack.edn` + `rack.layla`), generated (SVG, layout and output headers), and how panel text is made (§9.3). This guide covers Rack C++ and build pitfalls only; where its panel advice differs, `WRITING_WOC_APPS.md` wins.
 
-This is a **practical companion** to the Rack plan and the consolidation documents. It captures the current runner-based Rack architecture. Older Rack ports called Haxe directly from `Module::process()` under a mutex; that approach is now historical and should not be copied.
+This is a **practical companion** to `WRITING_WOC_APPS.md` and `APP_TARGETS.md` (*Rack outputs and voltages*). It captures the current runner-based Rack architecture. Older Rack ports called Haxe directly from `Module::process()` under a mutex; that approach is now historical and should not be copied.
 
 **Reference implementations:** the six modules in `apps/<app>/rack/`: `gbloink`, `zewp`, `kdiagram`, `tileland`, `timeslider` and `goldenpond`. Each has a `Makefile`, `src/`, `res/` and `plugin.json`. Shared Rack code and scripts are in `core/rack/`.
 
@@ -110,19 +110,21 @@ Current delta-based models should not rely on changing call frequency as a music
 
 ## 8. Events → jacks (CV / gate)
 
-WoC does **not** define Eurorack jacks; it defines **`Event`** (`timestamp`, `type`, `data1`…`data3`). De facto conventions used in the repo:
+WoC does **not** define Eurorack jacks. It defines **`Event`** (`timestamp`, `type`, `data1`…`data3`; `architecture.md`, *Event and IInstrument*) and **control outputs** (0..1 values the model publishes):
 
-- **`type == 1`** — CC-style: `data1` channel, `data2` controller, `data3` value (see Zewp).
-- **Other `type` (e.g. 0)** — note-style: `data1` channel, `data2` MIDI note, `data3` velocity (see `MonitorInstrument` and Gbloink).
+- **`NoteOn` (0)**: `data1` channel, `data2` MIDI note, `data3` velocity. **`NoteOff` (2)**: `data1` channel, `data2` note. Every note-on has its note-off; the model owns note lengths.
+- **`ControlChange` (1)**: `data1` channel, `data2` controller, `data3` value.
+- **Control outputs**: `ControlRunnerBase::controlOutputValue(i)`, published after every control tick.
 
-Rack should **peek / pop** the queue in `process()` and set outputs:
+In `process()`, pop the runner's prepared events into a `NoteOutputScheduler` (`core/native/NoteOutputScheduler.h`) and set outputs from it:
 
-- **Pitch:** \((\mathrm{note} - 60) / 12\) V for 1 V/oct (middle C = 0 V).
-- **Gate/trigger:** Gbloink uses a **short pulse** (`dsp::PulseGenerator`, ~1 ms)—not a sustained gate—unless you change the design.
+- **Pitch:** 1 V/oct, middle C (note 60) = 0 V, held until the next note (`midiNoteToOneVoltPerOctave`).
+- **Gate:** high while the voice's notes sound, with a 1 ms low gap when a new note starts on a high gate, so envelopes retrigger (`RetriggerGate` in `core/rack/common/WocRackVoltage.hpp`). Not a fixed-length pulse.
+- **CV from control outputs:** `10 V × value`.
 
-Use **`data1`** as a **voice index** if you need poly outputs (one gate + pitch per ball/channel).
+Use the event's channel (`data1`) as a **voice index** for one gate + pitch per voice (Gbloink: per ball).
 
-Document the mapping in a small `OUTPUTS.md` next to the module.
+Declare each socket's `:voltage-law` in `rack.edn`, and document the jacks in `OUTPUTS.md` next to the module. The laws and the `OUTPUTS.md` contents are listed in `APP_TARGETS.md`, *Rack outputs and voltages*.
 
 ---
 
@@ -171,4 +173,4 @@ A full build may emit **many GCC warnings** from **hxcpp headers** (`-Wreorder`,
 5. Minimal `Module` that starts the runner and consumes snapshots/events; then add outputs, then full UI.
 6. Document jack semantics (`OUTPUTS.md`) and install path for the `.vcvplugin`.
 
-C++ helpers that more than one module needs go in **`core/rack/common/`** (`WocRackTiming`, `WocRackTransport`, `WocRackParamSync`, `WocRackStateJson`, `WocRackVoltage`, `WocRackCurveMenu`), which every module has on its include path—see [`PLAN.md`](../core/rack/PLAN.md) §3.2.
+C++ helpers that more than one module needs go in **`core/rack/common/`** (`WocRackTiming`, `WocRackTransport`, `WocRackParamSync`, `WocRackStateJson`, `WocRackVoltage`, `WocRackCurveMenu`), which every module has on its include path. Keep each module's plugin independent: one plugin per app, sharing source, never a single plugin bundling every app.
