@@ -62,7 +62,25 @@ namespace worldofcake::bridge
             s.channel = harness->sliderChannel(i);
             s.ccNumber = harness->sliderCcNumber(i);
             s.label = harness->sliderLabel(i).utf8_str();
+            s.curveText = harness->sliderCurveText(i).utf8_str();
+            s.curveDraft = harness->sliderCurveDraft(i).utf8_str();
+            s.curveError = harness->sliderCurveError(i).utf8_str();
         }
+        // Sample each curve only when it changed: most snapshots copy the samples they had.
+        curveSamples.resize(static_cast<std::size_t>(lanes));
+        sampledCurveText.resize(static_cast<std::size_t>(lanes));
+        curveSampled.resize(static_cast<std::size_t>(lanes), false);
+        for (int i = 0; i < lanes; i++) {
+            const auto lane = static_cast<std::size_t>(i);
+            if (curveSampled[lane] && n.sliders[lane].curveText == sampledCurveText[lane])
+                continue;
+            sampledCurveText[lane] = n.sliders[lane].curveText;
+            curveSampled[lane] = true;
+            for (std::size_t j = 0; j < kCurveSamples; j++)
+                curveSamples[lane][j] = static_cast<float>(harness->sliderCurveAt(i, static_cast<double>(j) / (kCurveSamples - 1)));
+        }
+        n.curves = curveSamples;
+        n.curvePresets = curvePresets;
         return n;
     }
     void TimeSliderControlRunner::publishSnapshot()
@@ -92,6 +110,11 @@ namespace worldofcake::bridge
             return;
         harness = TimeSliderHarness_obj::__new();
         modelCreated = true;
+        curvePresets.clear();
+        for (int i = 0; i < harness->curvePresetCount(); i++)
+            curvePresets.push_back({harness->curvePresetName(i).utf8_str(), harness->curvePresetText(i).utf8_str()});
+        sampledCurveText.clear();
+        curveSampled.clear();
         logicalTime = 0;
         publishSnapshot();
     }

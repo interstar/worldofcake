@@ -41,6 +41,14 @@ class ComponentWorldBase implements ISequencerWorld {
     }
 
     public function handleMouseDown(windowPoint:WindowPoint):Void {
+        // An open popup takes every press first (see IOverlayOwner).
+        for (component in components) {
+            if (Std.isOfType(component, IOverlayOwner) && (cast component : IOverlayOwner).hasOverlay()) {
+                component.handleMouseDown(windowPoint);
+                activeComponent = component;
+                return;
+            }
+        }
         for (component in components) {
             if (component.handleMouseDown(windowPoint)) {
                 activeComponent = component;

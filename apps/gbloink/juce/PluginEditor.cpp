@@ -32,10 +32,10 @@ GbloinkAudioProcessorEditor::GbloinkAudioProcessorEditor(GbloinkAudioProcessor& 
 
     for (std::size_t i = 0; i < speedSliders.size(); ++i) {
         auto& slider = speedSliders[i];
-        host::configureKnob(slider, *speedMetadata[i]);
-        slider.onValueChange = [this, &slider, i] {
-            sendValue(worldofcake::control::gbloink::speedUid(static_cast<int>(i)), slider.getValue());
-        };
+        const auto* speed = speedMetadata[i];
+        host::configureKnob(slider, *speed);
+        // Curved knob: sends its position; the Haxe harness applies the curve.
+        slider.onValueChange = [this, &slider, speed] { processor.enqueueGuiCommand(host::knobCommand(*speed, slider.getValue())); };
         addAndMakeVisible(slider);
 
         auto& velocity = velocitySliders[i];
@@ -47,7 +47,7 @@ GbloinkAudioProcessorEditor::GbloinkAudioProcessorEditor(GbloinkAudioProcessor& 
     }
 
     host::configureKnob(noteLength, metadata::kNote_length);
-    noteLength.onValueChange = [this] { sendValue(worldofcake::control::gbloink::kNoteLength, noteLength.getValue()); };
+    noteLength.onValueChange = [this] { processor.enqueueGuiCommand(host::knobCommand(metadata::kNote_length, noteLength.getValue())); };
     addAndMakeVisible(noteLength);
 
     const auto& scale = metadata::kScaleselect;
@@ -114,10 +114,10 @@ void GbloinkAudioProcessorEditor::timerCallback()
     shownEdgeNotes.update(snapshot.edgeNotes, [this](bool v) { edgeNotes.setToggleState(v, juce::dontSendNotification); });
     shownScale.update(snapshot.scaleIndex, [this](int v) { scaleSelect.setSelectedItemIndex(v, juce::dontSendNotification); });
     for (std::size_t i = 0; i < speedSliders.size(); ++i)
-        shownSpeeds[i].update(snapshot.ballSpeeds[i], [this, i](double v) { speedSliders[i].setValue(v, juce::dontSendNotification); });
+        shownSpeeds[i].update(snapshot.ballSpeedPositions[i], [this, i](double v) { speedSliders[i].setValue(v, juce::dontSendNotification); });
     for (std::size_t i = 0; i < velocitySliders.size(); ++i)
         shownVelocities[i].update(snapshot.ballNoteVelocities[i], [this, i](int v) { velocitySliders[i].setValue(v, juce::dontSendNotification); });
-    shownNoteLength.update(snapshot.noteLength, [this](double v) { noteLength.setValue(v, juce::dontSendNotification); });
+    shownNoteLength.update(snapshot.noteLengthPosition, [this](double v) { noteLength.setValue(v, juce::dontSendNotification); });
     shownPaused.update(snapshot.paused, [this](bool v) { pause.setToggleState(v, juce::dontSendNotification); });
     shownMuted.update(snapshot.muted, [this](bool v) { mute.setToggleState(v, juce::dontSendNotification); });
     repaint(playArea);

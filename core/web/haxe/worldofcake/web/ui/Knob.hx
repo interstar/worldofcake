@@ -6,6 +6,7 @@ import worldofcake.ISequencerControl;
 import worldofcake.LocalPoint;
 import worldofcake.PanelPoint;
 import worldofcake.WindowPoint;
+import worldofcake.curve.KnobScale;
 
 /** Rotary knob (as `worldofcake.ui.Knob`): click sets from the vertical position, drag up/down to adjust. */
 class Knob extends WidgetBase implements IValueWidget {
@@ -20,18 +21,19 @@ class Knob extends WidgetBase implements IValueWidget {
     var min:Float;
     var max:Float;
     var value:Float;
-    var mapping:String;
+    /** Position (0..1) to value, through the knob's curve. */
+    var scale:KnobScale;
     var dragging:Bool = false;
     var dragStartY:Float = 0;
     var dragStartValue:Float = 0;
 
     public function new(uid:Int, panelPos:PanelPoint, panelSize:PanelPoint, mapper:CoordinateMapper,
                         sequencer:ISequencerControl, min:Float, max:Float, defaultValue:Float, label:String, colour:Int,
-                        mapping:String = "linear", showLabel:Bool = true) {
+                        curve:String = "linear", showLabel:Bool = true) {
         super(uid, panelPos, panelSize, mapper, new LocalPoint(0, 0), new LocalPoint(panelSize.x, panelSize.y), sequencer);
         this.min = min;
         this.max = max;
-        this.mapping = mapping;
+        this.scale = new KnobScale(min, max, curve);
         this.label = label;
         this.showLabel = showLabel;
         this.colour = colour;
@@ -66,16 +68,12 @@ class Knob extends WidgetBase implements IValueWidget {
 
     function clamp(v:Float):Float return Math.max(min, Math.min(max, v));
 
-    function logarithmic():Bool return mapping == "logarithmic" && min > 0.0 && max > min;
+    /** The knob's curve, e.g. to let the user edit it. */
+    public function getScale():KnobScale return scale;
 
-    function valueToNormalized(v:Float):Float {
-        var c = clamp(v);
-        return logarithmic() ? Math.log(c / min) / Math.log(max / min) : (c - min) / (max - min);
-    }
+    function valueToNormalized(v:Float):Float return scale.positionOf(clamp(v));
 
-    function normalizedToValue(n:Float):Float {
-        return logarithmic() ? min * Math.pow(max / min, n) : min + n * (max - min);
-    }
+    function normalizedToValue(n:Float):Float return scale.valueAt(n);
 
     override public function draw(ctx:CanvasRenderingContext2D):Void {
         if (!dragging && valueSource != null) {

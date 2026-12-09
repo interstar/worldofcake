@@ -10,7 +10,7 @@
 #include <GLFW/glfw3.h>
 #include <asset.hpp>
 #include <componentlibrary.hpp>
-#include <ui/TextField.hpp>
+#include <WocRackCurveMenu.hpp>
 #include <widget/OpaqueWidget.hpp>
 #include <cstring>
 #include <string>
@@ -88,6 +88,43 @@ namespace
         }
     };
 
+    /** A lane's curve menu: its curve editor pop-up, as a Rack menu (WocRackCurveMenu.hpp). */
+    void openCurveMenu(TimeSlider* module, std::size_t lane)
+    {
+        if (!module || lane >= metadata::kLaneCount)
+            return;
+        const auto snap = module->runner->latestVisualSnapshot();
+        if (lane >= snap.sliders.size())
+            return;
+        const auto& curve = *metadata::kLanes[lane].curve;
+        worldofcake::rack::CurveMenuState state;
+        state.title = curve.label;
+        state.inUse = snap.sliders[lane].curveText;
+        state.draft = snap.sliders[lane].curveDraft;
+        state.error = snap.sliders[lane].curveError;
+        state.presets = snap.curvePresets;
+        const int id = curve.controlId;
+        worldofcake::rack::openCurveMenu(*curve.popup, state, [module, id](const std::string& text) { module->sendText(id, text); });
+    }
+
+    /** Draws a sampled curve (0..1 both ways) into a box, in a colour. */
+    void drawCurve(NVGcontext* vg, const worldofcake::bridge::CurveSamples& samples, float x, float y, float w, float h,
+                   NVGcolor colour, float width)
+    {
+        nvgBeginPath(vg);
+        for (std::size_t j = 0; j < samples.size(); ++j) {
+            const float px = x + w * static_cast<float>(j) / static_cast<float>(samples.size() - 1);
+            const float py = y + h * (1.0f - samples[j]);
+            if (j == 0)
+                nvgMoveTo(vg, px, py);
+            else
+                nvgLineTo(vg, px, py);
+        }
+        nvgStrokeWidth(vg, width);
+        nvgStrokeColor(vg, colour);
+        nvgStroke(vg);
+    }
+
     /** The lanes. The model knows only each lane's value, 0 (bottom) .. 1 (top). */
     struct Play : OpaqueWidget
     {
@@ -99,15 +136,22 @@ namespace
         void onButton(const ButtonEvent& e) override
         {
             Widget::onButton(e);
-            if (!module || e.button != GLFW_MOUSE_BUTTON_LEFT || e.action != GLFW_PRESS || e.isConsumed())
+            const bool left = e.button == GLFW_MOUSE_BUTTON_LEFT, right = e.button == GLFW_MOUSE_BUTTON_RIGHT;
+            if (!module || !(left || right) || e.action != GLFW_PRESS || e.isConsumed())
                 return;
             const int lanes = static_cast<int>(module->runner->latestVisualSnapshot().sliders.size());
             for (int i = 0; i < lanes; ++i) {
-                const float left = laneLeft(i, lanes), width = laneWidth(lanes);
-                if (e.pos.x < left || e.pos.x > left + width)
+                const float laneX = laneLeft(i, lanes), width = laneWidth(lanes);
+                if (e.pos.x < laneX || e.pos.x > laneX + width)
                     continue;
+                // Right-click: the lane's curve (instead of the module's menu).
+                if (right) {
+                    openCurveMenu(module, static_cast<std::size_t>(i));
+                    e.consume(this);
+                    return;
+                }
                 // The lane's own space: x is the travel-time fraction, y the target (0 bottom .. 1 top).
-                module->trackClick(metadata::kLanes[static_cast<std::size_t>(i)].track->controlId, (e.pos.x - left) / width, 1.0f - e.pos.y / box.size.y);
+                module->trackClick(metadata::kLanes[static_cast<std::size_t>(i)].track->controlId, (e.pos.x - laneX) / width, 1.0f - e.pos.y / box.size.y);
                 e.consume(this);
                 return;
             }
@@ -154,6 +198,67 @@ namespace
                     }
                 }
                 nvgRestore(a.vg);
+            }
+            OpaqueWidget::draw(a);
+        }
+    };
+    /** Each lane's curve, under the lane; a click opens the lane's curve menu. */
+    struct CurveRow : OpaqueWidget
+    {
+        TimeSlider* module = nullptr;
+
+        int laneAt(float x, int lanes) const
+        {
+            for (int i = 0; i < lanes; ++i) {
+                const float left = laneLeftIn(box.size.x, i, lanes);
+                if (x >= left && x <= left + laneWidthIn(box.size.x, lanes))
+                    return i;
+            }
+            return -1;
+        }
+
+        void onButton(const ButtonEvent& e) override
+        {
+            Widget::onButton(e);
+            if (!module || e.action != GLFW_PRESS || e.isConsumed() ||
+                (e.button != GLFW_MOUSE_BUTTON_LEFT && e.button != GLFW_MOUSE_BUTTON_RIGHT))
+                return;
+            const int lane = laneAt(e.pos.x, static_cast<int>(metadata::kLaneCount));
+            if (lane < 0)
+                return;
+            openCurveMenu(module, static_cast<std::size_t>(lane));
+            e.consume(this);
+        }
+
+        void draw(const DrawArgs& a) override
+        {
+            const int lanes = static_cast<int>(metadata::kLaneCount);
+            const auto s = module ? module->runner->latestVisualSnapshot() : worldofcake::bridge::TimeSliderControlSnapshot{};
+            for (int i = 0; i < lanes; ++i) {
+                const auto lane = static_cast<std::size_t>(i);
+                const float x = laneLeftIn(box.size.x, i, lanes), w = laneWidthIn(box.size.x, lanes), h = box.size.y;
+                nvgBeginPath(a.vg);
+                nvgRoundedRect(a.vg, x, 0, w, h, 2);
+                nvgFillColor(a.vg, nvgRGB(18, 20, 26));
+                nvgFill(a.vg);
+                const float m = 1.5f;
+                if (lane < s.curves.size()) {
+                    drawCurve(a.vg, s.curves[lane], x + m, m, w - 2 * m, h - 2 * m, laneColour(lane), 1.2f);
+                } else {
+                    nvgBeginPath(a.vg);
+                    nvgMoveTo(a.vg, x + m, h - m);
+                    nvgLineTo(a.vg, x + w - m, m);
+                    nvgStrokeWidth(a.vg, 1.2f);
+                    nvgStrokeColor(a.vg, laneColour(lane));
+                    nvgStroke(a.vg);
+                }
+                // A mistake in the last formula (the last good curve still plays).
+                if (lane < s.sliders.size() && !s.sliders[lane].curveError.empty()) {
+                    nvgBeginPath(a.vg);
+                    nvgCircle(a.vg, x + w - 3, 3, 1.6f);
+                    nvgFillColor(a.vg, nvgRGB(192, 57, 43));
+                    nvgFill(a.vg);
+                }
             }
             OpaqueWidget::draw(a);
         }
@@ -219,11 +324,11 @@ TimeSliderWidget::TimeSliderWidget(TimeSlider* m)
     addChild(createWidget<ScrewSilver>({RACK_GRID_WIDTH, 0}));
     addChild(createWidget<ScrewSilver>({box.size.x - 2 * RACK_GRID_WIDTH, 0}));
     // The play area comes from the generated Rack layout (apps/timeslider/rack.layla): a row of
-    // lane labels at its top, the lanes below.
+    // lane labels at its top, the lanes, and a row of lane curves at its bottom.
     namespace rackLayout = worldofcake::rack::timeslider;
     const float kAreaX = rackLayout::kPlayarea.x, kAreaY = rackLayout::kPlayarea.y;
     const float kAreaWidth = rackLayout::kPlayarea.width, kAreaHeight = rackLayout::kPlayarea.height;
-    constexpr float kLabelHeight = 7, kLabelGap = 1;
+    constexpr float kLabelHeight = 7, kLabelGap = 1, kCurveHeight = 6, kCurveGap = 1;
     const int lanes = static_cast<int>(metadata::kLaneCount);
     for (int i = 0; i < lanes; ++i) {
         auto* label = new LaneLabel;
@@ -237,8 +342,14 @@ TimeSliderWidget::TimeSliderWidget(TimeSlider* m)
     auto* p = new Play;
     p->module = m;
     p->box.pos = mm2px(Vec(kAreaX, kAreaY + kLabelHeight + kLabelGap));
-    p->box.size = mm2px(Vec(kAreaWidth, kAreaHeight - kLabelHeight - kLabelGap));
+    p->box.size = mm2px(Vec(kAreaWidth, kAreaHeight - kLabelHeight - kLabelGap - kCurveGap - kCurveHeight));
     addChild(p);
+    // Each lane's curve under it: click (or right-click the lane) to change it.
+    auto* curves = new CurveRow;
+    curves->module = m;
+    curves->box.pos = mm2px(Vec(kAreaX, kAreaY + kAreaHeight - kCurveHeight));
+    curves->box.size = mm2px(Vec(kAreaWidth, kCurveHeight));
+    addChild(curves);
     // Reset and pause where rack.layla puts them; their captions are in the panel SVG.
     // SIM_RATE_PARAM stays configured for saved patches but has no knob: nothing reads it.
     addParam(createParamCentered<LEDButton>(mm2px(Vec(rackLayout::kResetCenter.x, rackLayout::kResetCenter.y)), m, TimeSlider::RESET_PARAM));

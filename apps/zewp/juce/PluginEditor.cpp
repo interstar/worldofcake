@@ -34,7 +34,8 @@ ZewpAudioProcessorEditor::ZewpAudioProcessorEditor(ZewpAudioProcessor& p)
     population.onValueChange = [this] { sendValue(ids::kPopulation, population.getValue()); };
     addAndMakeVisible(population);
     host::configureKnob(speed, metadata::kSpeed);
-    speed.onValueChange = [this] { sendValue(ids::kSpeed, speed.getValue()); };
+    // Curved knob: sends its position; the Haxe harness applies the curve.
+    speed.onValueChange = [this] { processor.enqueueGuiCommand(host::knobCommand(metadata::kSpeed, speed.getValue())); };
     addAndMakeVisible(speed);
 
     // Pause displays the model's flag and asks the model to flip it; it holds no state of its own.
@@ -100,7 +101,7 @@ void ZewpAudioProcessorEditor::timerCallback()
     snapshot = std::move(next);
     // Follow model changes only, so a knob being turned is never overwritten.
     shownPopulation.update(snapshot.population, [this](int v) { population.setValue(v, juce::dontSendNotification); });
-    shownSpeed.update(snapshot.speedMultiplier, [this](double v) { speed.setValue(v, juce::dontSendNotification); });
+    shownSpeed.update(snapshot.speedPosition, [this](double v) { speed.setValue(v, juce::dontSendNotification); });
     shownPaused.update(snapshot.paused, [this](bool v) { pause.setToggleState(v, juce::dontSendNotification); });
     repaint(playCell.getSmallestIntegerContainer());
 }

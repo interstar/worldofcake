@@ -17,11 +17,16 @@
  :palettes {:lanes ["0xD4473D" "0x2F9A48" "0x3A74D0" "0xD9A02B" "0x8E5CC4" "0x2FA3A0" "0xE07A3A" "0xC75B8E"]}
  :outputs [{:repeat :lanes :id "lane{n}" :label "Lane {n}" :channel 1 :cc :n}]
  :components
- {;; One lane per output: a label field, its MIDI channel and its CC number.
+ {;; One lane per output: a label field, its curve, its MIDI channel and its CC number.
   "lane{n}label" {:repeat :lanes :kind :text-input :default "" :label "Lane {n} label"
                   :tooltip "A name for what this lane controls; saved with the patch."}
   "lane{n}track" {:repeat :lanes :kind :timeslider-track :colour [:palette :lanes]
-                  :channel-control "lane{n}channel" :cc-control "lane{n}cc" :label-control "lane{n}label"}
+                  :channel-control "lane{n}channel" :cc-control "lane{n}cc" :label-control "lane{n}label"
+                  :curve-control "lane{n}curve"}
+  ;; How the lane's value (0..1) becomes its output (0..1): a curve expression in x, edited live
+  ;; in the core curve editor pop-up (core/popups, docs/POPUPS.md).
+  "lane{n}curve" {:repeat :lanes :kind :curve-button :opens "curveeditor" :colour [:palette :lanes] :label "Lane {n} curve"
+                  :tooltip "How this lane's position becomes its output. Click to edit the curve."}
   "lane{n}channel" {:repeat :lanes :kind :semantic-select :label "Lane {n} MIDI channel"
                     :tooltip "MIDI channel of this lane's CC messages."
                     :default-index 0 :choice-range {:from 1 :to 16 :format "Ch %d"}}

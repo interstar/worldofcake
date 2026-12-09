@@ -122,8 +122,7 @@ KDiagram::KDiagram()
     configSwitch(PAUSE_PARAM, 0, 1, 0, metadata::kPause.label);
     for (int i = 0; i < static_cast<int>(KDiagram::kCursorCount); ++i) {
         const auto* speed = kSpeedParameters[i];
-        configParam(SPEED_CURSOR1_PARAM + i, 0.f, 1.f,
-                    static_cast<float>(metadata::normalize(*speed, speed->defaultValue)), speed->label);
+        configParam(SPEED_CURSOR1_PARAM + i, 0.f, 1.f, static_cast<float>(speed->defaultPosition), speed->label);
     }
     std::vector<std::string> cursorLabels;
     for (std::size_t i = 0; i < metadata::kSelectcursor.choiceCount; ++i)
@@ -140,9 +139,7 @@ KDiagram::KDiagram()
     configButton(ROT_CCW_PARAM, metadata::kRotate_left.label);
     configButton(ROT_CW_PARAM, metadata::kRotate_right.label);
     const auto& noteLength = worldofcake::metadata::kdiagram::kNote_length;
-    configParam(NOTE_LENGTH_PARAM, 0.f, 1.f,
-                static_cast<float>(worldofcake::metadata::kdiagram::normalize(noteLength, noteLength.defaultValue)),
-                noteLength.label);
+    configParam(NOTE_LENGTH_PARAM, 0.f, 1.f, static_cast<float>(noteLength.defaultPosition), noteLength.label);
     for (int i = 0; i < worldofcake::rack::kdiagram::kOutputCount; ++i)
         configOutput(i, worldofcake::rack::kdiagram::kOutputLabels[i]);
     int seed = (int)std::chrono::high_resolution_clock::now().time_since_epoch().count();
@@ -172,20 +169,21 @@ void KDiagram::send(int id, double v)
     c.value = v;
     runner->enqueueHostCommand(c);
 }
+void KDiagram::sendKnobPosition(int id, double position)
+{
+    auto c = worldofcake::bridge::knobPositionCommand(id, position);
+    c.sequence = hostSequence++;
+    runner->enqueueHostCommand(c);
+}
 void KDiagram::process(const ProcessArgs& a)
 {
-    // Logarithmic knobs: converted to model units only when moved (see syncConvertedControlValue).
-    for (int i = 0; i < static_cast<int>(KDiagram::kCursorCount); i++) {
-        const auto* parameter = kSpeedParameters[i];
-        worldofcake::rack::syncConvertedControlValue(
-            params[SPEED_CURSOR1_PARAM + i].getValue(), lastSpeedPosition[i],
-            [parameter](float p) { return worldofcake::metadata::kdiagram::denormalize(*parameter, p); },
-            lastSpeed[i], 1e-5, ControlIds::speedUid(i), [this](int id, double value) { send(id, value); });
-    }
-    worldofcake::rack::syncConvertedControlValue(
-        params[NOTE_LENGTH_PARAM].getValue(), lastNoteLengthPosition,
-        [](float p) { return worldofcake::metadata::kdiagram::denormalize(worldofcake::metadata::kdiagram::kNote_length, p); },
-        lastNoteLength, 1e-6, ControlIds::kNoteLength, [this](int id, double value) { send(id, value); });
+    // Curved knobs (speeds, note length) send their positions; the Haxe harness applies their curves.
+    const auto sendPosition = [this](int id, double position) { sendKnobPosition(id, position); };
+    for (int i = 0; i < static_cast<int>(KDiagram::kCursorCount); i++)
+        worldofcake::rack::syncControlValue(params[SPEED_CURSOR1_PARAM + i].getValue(), lastSpeedPosition[i], 0.0,
+                                            ControlIds::speedUid(i), sendPosition);
+    worldofcake::rack::syncControlValue(params[NOTE_LENGTH_PARAM].getValue(), lastNoteLengthPosition, 0.0,
+                                        ControlIds::kNoteLength, sendPosition);
     const int terminus = params[TERMINUS_PARAM].getValue() > 0.5f ? 1 : 0;
     worldofcake::rack::syncControlValueExact(terminus, lastTerminus, ControlIds::kTerminus,
         [this](int id, double value) { send(id, value); });

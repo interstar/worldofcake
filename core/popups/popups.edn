@@ -1,0 +1,16 @@
+;; Pop-ups any app may open (docs/POPUPS.md). Each page in popups.layla is configured here by
+;; name. An app's :pages deep-merge over these, and a page in the app's own Layla replaces one here.
+{:pages
+ {;; The curve editor: a graph of the curve (points can be dragged), presets, the formula and a
+  ;; message line. Opened by :curve-button controls; implemented by CurveEditorModel and its views.
+  "curveeditor"
+  {:kind :curve-editor
+   :presentation :popup
+   :geometry {:panel-width 400.0 :panel-height 332.0
+              :outer-padding 12.0 :root-gap 8.0 :nested-gap 12.0}
+   :components {"title" {:kind :popup-title}
+                "close" {:kind :close-box}
+                "graph" {:kind :curve-graph}
+                "presets" {:kind :curve-presets}
+                "formula" {:kind :curve-formula}
+                "message" {:kind :popup-message}}}}}

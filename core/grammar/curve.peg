@@ -1,0 +1,23 @@
+Curve      <- _ YPrefix? Sum _
+YPrefix    <- "y" _ "=" _                                   @skip
+Sum        <- Product (_ AddOp _ Product)*
+Product    <- Unary (_ MulOp _ Unary)*
+Unary      <- Neg / Power                                   @inline
+Neg        <- "-" _ Unary
+Power      <- Primary (_ "^" _ Unary)?
+Primary    <- Number / PointCurve / Call / Name / Group     @inline
+Group      <- "(" _ Sum _ ")"                               @inline
+PointCurve <- PointFn _ "(" _ Open? _ Point (_ Sep? _ Point)* _ Close? _ ")"
+PointFn    <- "interp" / "smooth" / "hold"                    @token
+Point      <- "(" _ Signed _ "," _ Signed _ ")"
+Call       <- Name _ "(" _ Sum (_ "," _ Sum)* _ ")"
+Name       <- [a-zA-Z_] [a-zA-Z0-9_]*                       @token
+Signed     <- "-"? Digits                                   @token
+Number     <- Digits                                        @token
+Digits     <- ([0-9]+ ("." [0-9]*)? / "." [0-9]+) ([eE] ("+" / "-")? [0-9]+)?
+AddOp      <- "+" / "-"                                     @token
+MulOp      <- "*" / "/"                                     @token
+Open       <- "["                                           @skip
+Close      <- "]"                                           @skip
+Sep        <- ","                                           @skip
+_          <- [ \t\r\n]*                                    @skip

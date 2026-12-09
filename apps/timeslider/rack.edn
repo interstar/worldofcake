@@ -6,6 +6,8 @@
  :components {"lane{n}channel" nil
               "lane{n}cc" nil
               "lane{n}track" {:channel-control nil :cc-control nil}}
+ ;; Rack modules don't float panels: the curve editor is a context menu (docs/POPUPS.md).
+ :pages {"curveeditor" {:presentation :menu}}
  :app :timeslider
  :target :vcvrack
  :application {:panel-svg "TimeSlider.svg"

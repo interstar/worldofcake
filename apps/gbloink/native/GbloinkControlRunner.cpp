@@ -1,4 +1,5 @@
 #include "GbloinkControlRunner.h"
+#include "GbloinkControlIds.h"
 #include <cmath>
 #include <algorithm>
 namespace worldofcake::bridge
@@ -135,6 +136,7 @@ namespace worldofcake::bridge
             n.balls[i].radius = harness->ballRadius(i);
             n.balls[i].colour = harness->ballColour(i);
             n.ballSpeeds[i] = harness->ballSpeed(i);
+            n.ballSpeedPositions[i] = harness->knobPosition(control::gbloink::speedUid(i), n.ballSpeeds[i]);
             n.ballNoteVelocities[i] = harness->ballNoteVelocity(i);
         }
         auto count = harness->blockCount();
@@ -154,6 +156,7 @@ namespace worldofcake::bridge
         n.edgeNotes = harness->edgeNotes();
         n.scaleIndex = harness->scaleIndex();
         n.noteLength = harness->noteLength();
+        n.noteLengthPosition = harness->knobPosition(control::gbloink::kNoteLength, n.noteLength);
         std::lock_guard<std::mutex> l(snapshotMutex);
         snapshot = std::move(n);
     }

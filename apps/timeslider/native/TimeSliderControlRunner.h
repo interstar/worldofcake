@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <mutex>
 #include <string>
+#include <vector>
 
 namespace worldofcake::bridge
 {
@@ -39,6 +40,11 @@ namespace worldofcake::bridge
         mutable std::mutex visualMutex;
         TimeSliderControlSnapshot visualSnapshot;
         std::uint64_t nextGeneration = 1;
+        /** Each lane's sampled curve and the curve text it was sampled from. */
+        std::vector<CurveSamples> curveSamples;
+        std::vector<std::string> sampledCurveText;
+        std::vector<bool> curveSampled;
+        std::vector<CurvePreset> curvePresets;
         bool modelCreated = false;
     };
 } // namespace worldofcake::bridge

@@ -91,8 +91,7 @@ TileLand::TileLand()
         &worldofcake::metadata::tileland::kBluespeed};
     for (int i = 0; i < 3; ++i) {
         const auto* speed = speeds[static_cast<std::size_t>(i)];
-        configParam(SPEED_CURSOR1_PARAM + i, 0.f, 1.f,
-                    static_cast<float>((speed->defaultValue - speed->minimum) / (speed->maximum - speed->minimum)),
+        configParam(SPEED_CURSOR1_PARAM + i, 0.f, 1.f, static_cast<float>(speed->defaultPosition),
                     "Cursor " + std::to_string(i + 1) + " speed");
     }
     configParam(SIM_RATE_PARAM, 0, 1, .5, "Display rate");
@@ -127,20 +126,19 @@ void TileLand::send(int id, double v)
     c.value = v;
     runner->enqueueHostCommand(c);
 }
+void TileLand::sendKnobPosition(int id, double position)
+{
+    auto c = worldofcake::bridge::knobPositionCommand(id, position);
+    c.sequence = hostSequence++;
+    runner->enqueueHostCommand(c);
+}
 void TileLand::process(const ProcessArgs&)
 {
-    const auto speeds = std::array<const worldofcake::metadata::tileland::Knob*, 3>{
-        &worldofcake::metadata::tileland::kRedspeed,
-        &worldofcake::metadata::tileland::kGreenspeed,
-        &worldofcake::metadata::tileland::kBluespeed};
-    // Logarithmic knobs: converted to model units only when moved (see syncConvertedControlValue).
-    for (int i = 0; i < ControlIds::kSpeedCount; ++i) {
-        const auto* speed = speeds[static_cast<std::size_t>(i)];
-        worldofcake::rack::syncConvertedControlValue(
-            params[SPEED_CURSOR1_PARAM + i].getValue(), lastSpeedPosition[i],
-            [speed](float p) { return worldofcake::metadata::tileland::denormalize(*speed, p); },
-            lastSpeed[i], 1e-5, ControlIds::speedUid(i), [this](int id, double value) { send(id, value); });
-    }
+    // Speed knobs are curved: they send positions and the Haxe harness applies their curves.
+    for (int i = 0; i < ControlIds::kSpeedCount; ++i)
+        worldofcake::rack::syncControlValue(params[SPEED_CURSOR1_PARAM + i].getValue(), lastSpeedPosition[i], 0.0,
+                                            ControlIds::speedUid(i),
+                                            [this](int id, double position) { sendKnobPosition(id, position); });
     worldofcake::rack::syncTransport(params[PAUSE_PARAM].getValue(), lastPause, params[RESET_PARAM].getValue(),
                                      lastReset, [this](const worldofcake::bridge::ControlCommand& c) { runner->enqueueHostCommand(c); });
     worldofcake::bridge::TileLandControlSnapshot s;

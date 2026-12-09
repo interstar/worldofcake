@@ -2,6 +2,7 @@
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.pprint :as pprint]
+            [clojure.set]
             [clojure.string :as str]
             [layla.core :as layla]
             [worldofcake.laylagen.icons :as icons]))
@@ -63,9 +64,62 @@
                         (or (nil? half-life) (and (number? half-life) (pos? half-life)))))]
     (str "Pitch-class wheel " (pr-str id) " needs :channel 1..16 (and :half-life, if given, > 0)")))
 
-(defn- validate-config [document config]
-  (let [root (when (= :layout (:document-type document)) (:root document))
-        leaf-list (when root (vec (leaves root)))
+(defn- knob-curve
+  "A knob's curve as Haxe's `worldofcake.curve.KnobScale` reads it: \"linear\", \"logarithmic\"
+  (from `:mapping`) or a curve expression (`:curve`, e.g. \"pow(x, 2)\")."
+  [spec]
+  (or (:curve spec) (name (or (:mapping spec) :linear))))
+
+(defn- knob-curved?
+  "True when the knob's value isn't linear in its position. Native hosts then send the knob's
+  0..1 position and the Haxe harness turns it into a value; linear knobs send values."
+  [spec]
+  (not= "linear" (knob-curve spec)))
+
+(defn- knob-default-position
+  "Where a knob starts (0..1), for hosts that store positions (Rack). A `:curve` knob gives it as
+  `:default-position`; for the built-in mappings it follows from `:default`."
+  [spec]
+  (let [lo (double (:minimum spec))
+        hi (double (:maximum spec))
+        d (double (or (:default spec) lo))]
+    (cond
+      (:default-position spec) (double (:default-position spec))
+      (= hi lo) 0.0
+      (= "logarithmic" (knob-curve spec)) (/ (Math/log (/ d lo)) (Math/log (/ hi lo)))
+      :else (/ (- d lo) (- hi lo)))))
+
+(defn- knob-errors [specs]
+  (for [[id spec] (sort-by key specs)
+        :when (= :knob (:kind spec))
+        :let [{:keys [minimum maximum mapping curve default-position]} spec]
+        message [(when (and curve mapping) ":curve and :mapping can't both be given")
+                 (when (and mapping (not (#{:linear :logarithmic} mapping)))
+                   ":mapping must be :linear or :logarithmic (or use :curve)")
+                 (when (and (= :logarithmic mapping)
+                            (not (and (number? minimum) (number? maximum) (< 0 minimum maximum))))
+                   ":mapping :logarithmic needs 0 < :minimum < :maximum")
+                 (when (and curve (not (string? curve))) ":curve must be a string (a curve expression in x)")
+                 (when (and curve (nil? default-position))
+                   "a :curve knob needs :default-position (0..1), where the knob starts")
+                 (when (and (some? default-position)
+                            (not (and (number? default-position) (<= 0 default-position 1))))
+                   ":default-position must be a number from 0 to 1")]
+        :when message]
+    (str "Knob " (pr-str id) ": " message)))
+
+(defn- document-pages
+  "A Layla document as [panel-root {page-name root}]: a plain layout is the panel alone; in a
+  pages document the first page is the panel and the others are pop-ups (docs/POPUPS.md)."
+  [document]
+  (case (:document-type document)
+    :layout [(:root document) {}]
+    :pages (let [[panel & others] (:pages document)]
+             [(:root panel) (into {} (map (juxt :name :root) others))])
+    [nil {}]))
+
+(defn- validate-config [root config]
+  (let [leaf-list (when root (vec (leaves root)))
         ids (mapv :id leaf-list)
         labels (mapv :label (when root (labelled-containers root)))
         specs (:components config)
@@ -82,13 +136,14 @@
         symbols (map safe-symbol (concat ids labels))
         collisions (->> symbols frequencies (keep (fn [[s n]] (when (> n 1) s))) sort)
         errors (concat
-                (when-not root ["The OpenFL/WorldOfCake target requires one layout, not pages."])
+                (when-not root ["The OpenFL/WorldOfCake target needs a layout (or a pages document whose first page is the panel)."])
                 (map #(str "Missing component configuration for " (pr-str %)) missing)
                 (map #(str "Unused component configuration for " (pr-str %)) unused)
                 (map #(str "Container " (pr-str %) " can only be configured as a :box (or with no :kind)") bad-containers)
                 (map #(str "Leaf " (pr-str %) " cannot be a :box; label a container instead") leaf-boxes)
                 (output-errors (:outputs config))
                 (display-errors specs)
+                (knob-errors specs)
                 (map #(str "Target-symbol collision for " (pr-str %)) collisions)
                 (when-not (= generator-version (:generator-version config))
                   [(str "Unsupported generator version " (:generator-version config))]))]
@@ -148,6 +203,92 @@
       (throw (ex-info "Outer padding leaves no usable panel area" {:geometry geometry})))
     (place-node root left top width height 0 (assoc geometry :container-specs specs)))))
 
+;; ---- Pop-ups (docs/POPUPS.md) ----
+;; A pop-up is a Layla page configured under the EDN's `:pages`; a component opens it with
+;; `:opens`. Pages come from the core library (its Layla source attached to the config as
+;; `:popup-library-layla` by targets) and from the app's own pages document, which wins.
+
+(def popup-openers
+  "Component kinds that open a pop-up, and the pop-up kind each needs."
+  {:curve-button :curve-editor})
+
+(def popup-kinds
+  "Pop-up kinds (each implemented by a widget per platform) and the part kinds each needs."
+  {:curve-editor #{:popup-title :close-box :curve-graph :curve-presets :curve-formula :popup-message}})
+
+(def popup-presentations #{:popup :menu})
+
+(defn- page-map
+  "Every page of a Layla source that is a pages document, as {name root}."
+  [source]
+  (let [parsed (layla/parse-intent source)]
+    (when-not (:success parsed)
+      (throw (ex-info (str "Pop-up library: " (:error parsed)) {:errors (:errors parsed)})))
+    (when-not (= :pages (:document-type (:data parsed)))
+      (throw (ex-info "The pop-up library must be a Layla pages document" {})))
+    (into {} (map (juxt :name :root) (:pages (:data parsed))))))
+
+(defn- popup-errors [name root page-config]
+  (let [{:keys [kind presentation geometry components]} page-config
+        ids (map :id (leaves root))
+        part-kinds (map #(:kind (get components %)) ids)
+        allowed (apply clojure.set/union (vals popup-kinds))]
+    (concat
+     (when-not (popup-kinds kind)
+       [(str "Pop-up " (pr-str name) ": :kind must be one of " (str/join ", " (sort (keys popup-kinds))))])
+     (when-not (popup-presentations (or presentation :popup))
+       [(str "Pop-up " (pr-str name) ": :presentation must be :popup or :menu")])
+     (when-not (and (number? (:panel-width geometry)) (number? (:panel-height geometry)))
+       [(str "Pop-up " (pr-str name) " needs :geometry with :panel-width and :panel-height")])
+     (for [id ids :when (not (contains? components id))]
+       (str "Pop-up " (pr-str name) ": missing component configuration for part " (pr-str id)))
+     (for [id (sort (keys components)) :when (not (some #{id} ids))]
+       (str "Pop-up " (pr-str name) ": unused component configuration for " (pr-str id)))
+     (for [id ids :let [k (:kind (get components id))] :when (and k (not (allowed k)))]
+       (str "Pop-up " (pr-str name) ": part " (pr-str id) " has unknown kind " k))
+     (for [needed (sort (get popup-kinds kind)) :when (not (some #{needed} part-kinds))]
+       (str "Pop-up " (pr-str name) " (" (clojure.core/name kind) ") needs a " needed " part")))))
+
+(defn resolve-popups
+  "The pop-ups some component opens, sorted by name, each
+  {:name :kind :presentation :width :height :parts [{:id :kind :x :y :width :height}]}.
+  `app-pages` are the app document's pop-up pages ({name root}). Throws when they don't check."
+  [specs app-pages config]
+  (let [library (if-let [source (:popup-library-layla config)] (page-map source) {})
+        layouts (merge library app-pages)
+        page-configs (:pages config)
+        openers (sort-by key (filter (fn [[_ spec]] (or (:opens spec) (popup-openers (:kind spec)))) specs))
+        opened (set (keep (comp :opens val) openers))
+        errors (concat
+                (for [[id spec] openers
+                      :let [page (:opens spec)
+                            needs (popup-openers (:kind spec))
+                            page-config (get page-configs page)
+                            message (cond
+                                      (not needs) (str "a " (:kind spec) " can't open a pop-up")
+                                      (nil? page) (str "a " (:kind spec) " needs :opens, the pop-up page it opens")
+                                      (not (contains? layouts page)) (str "no Layla page " (pr-str page))
+                                      (nil? page-config) (str "no :pages configuration for " (pr-str page))
+                                      (not= needs (:kind page-config))
+                                      (str "opens " (pr-str page) ", a " (:kind page-config) ", but needs a " needs))]
+                      :when message]
+                  (str "Component " (pr-str id) ": " message))
+                (for [page (sort (keys app-pages)) :when (not (opened page))]
+                  (str "Pop-up page " (pr-str page) " is not opened by any component")))
+        _ (when (seq errors) (throw (ex-info (str/join "\n" errors) {:errors (vec errors)})))
+        page-errors (mapcat #(popup-errors % (get layouts %) (get page-configs %)) (sort opened))
+        _ (when (seq page-errors) (throw (ex-info (str/join "\n" page-errors) {:errors (vec page-errors)})))]
+    (vec (for [name (sort opened)
+               :let [{:keys [kind presentation geometry components]} (get page-configs name)
+                     placed (calculate-geometry (get layouts name) geometry components)]]
+           {:name name
+            :kind kind
+            :presentation (or presentation :popup)
+            :width (double (:panel-width geometry))
+            :height (double (:panel-height geometry))
+            :parts (vec (for [{:keys [id x y width height]} (leaves placed)]
+                          {:id id :kind (:kind (get components id)) :x x :y y :width width :height height}))}))))
+
 (defn- fmt [number]
   (String/format java.util.Locale/ROOT "%.6f" (to-array [(double number)])))
 
@@ -166,7 +307,7 @@
                    (map #(str (str/upper-case (subs % 0 1)) (subs % 1))))]
     (str "k" (if (seq parts) (str/join "" parts) "Component"))))
 
-(def interactive-kinds #{:play-area :slider :semantic-select :timeslider-track :button :toggle :knob :text-input})
+(def interactive-kinds #{:play-area :slider :semantic-select :timeslider-track :button :toggle :knob :text-input :curve-button})
 (def redraw-control-kinds #{:slider :semantic-select :knob})
 
 (defn- interactive? [spec]
@@ -193,6 +334,56 @@
 
 (defn- generated-header []
   "// Generated by WorldOfCake laylagen from Layla IR. Do not edit directly.\n")
+
+(defn- popups-class [composition-class]
+  (str/replace composition-class #"CompositionGenerated$" "PopupsGenerated"))
+
+(defn- popup-const-name [page]
+  (control-const-name page))
+
+(defn- popups-typedef
+  "The composition's `Popups` alias, when the app opens any pop-up."
+  [config popups]
+  (if (empty? popups)
+    ""
+    (str "private typedef Popups = " (popups-class (get-in config [:application :composition-class])) ";\n\n")))
+
+(defn- render-haxe-popups-class
+  "One `worldofcake.PopupLayout` per pop-up the app opens, for OpenFL and web."
+  [config popups]
+  (let [{:keys [generated-package composition-class]} (:application config)]
+    (str (generated-header)
+         "package " generated-package ";\n\n"
+         "import worldofcake.PopupLayout;\n\n"
+         "/** The pop-ups this app's controls open, from their Layla pages (docs/POPUPS.md). */\n"
+         "class " (popups-class composition-class) " {\n"
+         (apply str
+                (for [{:keys [name kind width height parts]} popups]
+                  (str "    public static var " (popup-const-name name) "(default, never):PopupLayout = new PopupLayout("
+                       (pr-str name) ", " (pr-str (clojure.core/name kind)) ", " (fmt width) ", " (fmt height) ", [\n"
+                       (str/join ",\n" (for [{:keys [id kind x y width height]} parts]
+                                         (str "        new PopupPart(" (pr-str id) ", " (pr-str (clojure.core/name kind)) ", "
+                                              (fmt x) ", " (fmt y) ", " (fmt width) ", " (fmt height) ")")))
+                       "\n    ]);\n")))
+         "}\n")))
+
+(defn- cpp-popup-symbol [page]
+  (str "k" (str/capitalize (safe-symbol page)) "Popup"))
+
+(defn- render-cpp-popups
+  "One `worldofcake::popup::Layout` per pop-up the app opens, for JUCE and Rack."
+  [popups]
+  (apply str
+         (for [{:keys [name kind presentation width height parts]} popups
+               :let [symbol (cpp-popup-symbol name)]]
+           (str "inline constexpr popup::Part " symbol "Parts[] = {"
+                (str/join ", " (for [{:keys [id kind x y width height]} parts]
+                                 (str "{" (pr-str id) ", " (pr-str (clojure.core/name kind)) ", "
+                                      (fmt x) ", " (fmt y) ", " (fmt width) ", " (fmt height) "}")))
+                "};\n"
+                "inline constexpr popup::Layout " symbol "{" (pr-str name) ", " (pr-str (clojure.core/name kind)) ", "
+                (pr-str (clojure.core/name presentation)) ", " (fmt width) ", " (fmt height) ", "
+                symbol "Parts, " (count parts) "};\n"))))
 
 (defn- render-layout-class [config placed]
   (let [{:keys [generated-package layout-class]} (:application config)
@@ -332,7 +523,7 @@
            "            sequencer,\n"
            "            " (fmt (:minimum spec)) ", " (fmt (:maximum spec)) ", " (fmt (:default spec)) ",\n"
            "            " (pr-str (or (:label spec) id)) ", " (or (:colour spec) "0x606874") ", "
-           (pr-str (name (or (:mapping spec) :linear))) ", " (if (false? (:show-label spec)) "false" "true") "\n"
+           (pr-str (knob-curve spec)) ", " (if (false? (:show-label spec)) "false" "true") "\n"
            "        );\n"
            "        components.push(" symbol ");\n"
            "        view." (or (:view-hook spec) "addChild") "(" symbol ");\n")
@@ -345,6 +536,21 @@
            "            windowToPanelMapper,\n"
            "            sequencer,\n"
            "            " (pr-str (or (:default spec) "")) "\n"
+           "        );\n"
+           "        components.push(" symbol ");\n"
+           "        view." (or (:view-hook spec) "addChild") "(" symbol ");\n")
+
+      :curve-button
+      (str "        var " symbol " = new CurveButton(\n"
+           "            " control-ref ",\n"
+           "            " position ",\n"
+           "            " size ",\n"
+           "            windowToPanelMapper,\n"
+           "            sequencer,\n"
+           "            " (pr-str (or (:label spec) id)) ", " (or (:colour spec) "0x606874") ",\n"
+           ;; The editor it opens (a pop-up page) stays inside the panel.
+           "            new PanelPoint(" layout-class ".PANEL_WIDTH, " layout-class ".PANEL_HEIGHT),\n"
+           "            Popups." (popup-const-name (:opens spec)) "\n"
            "        );\n"
            "        components.push(" symbol ");\n"
            "        view." (or (:view-hook spec) "addChild") "(" symbol ");\n")
@@ -389,7 +595,7 @@
          "        view.addChild(" symbol ");\n")))
 
 (def ^:private widget-classes
-  ["PlayArea" "Slider" "SemanticSelect" "Button" "Toggle" "Knob" "TextInput"
+  ["PlayArea" "Slider" "SemanticSelect" "Button" "Toggle" "Knob" "TextInput" "CurveButton"
    "PanelTitle" "PanelBox" "PanelText" "PanelStatus" "PitchClassWheel"])
 
 (defn- widget-imports
@@ -421,7 +627,7 @@
                         :when (not (skip-kind? (:kind spec)))]
                     (str (render-component id spec layout-class) "\n")))))
 
-(defn- render-worldofcake-composition-class [config placed]
+(defn- render-worldofcake-composition-class [config placed popups]
   (let [{:keys [package generated-package composition-class layout-class sequencer-class view-class control-ids-class]} (:application config)
         specs (:components config)
         control-class (or control-ids-class (default-control-ids-class composition-class))]
@@ -430,7 +636,9 @@
          "import " package "." sequencer-class ";\n"
          (view-import (:application config) view-class)
          (widget-imports (:application config))
-         "private typedef ControlIds = " control-class ";\n\n"
+         "private typedef ControlIds = " control-class ";\n"
+         (popups-typedef config popups)
+         (if (empty? popups) "\n" "")
          "class " composition-class " {\n"
          "    public static function build(sequencer:" sequencer-class ", windowToPanelMapper:CoordinateMapper, view:" view-class "):Array<IComponent> {\n"
          "        var components:Array<IComponent> = [];\n"
@@ -526,7 +734,8 @@
          (apply str
                 (for [[constant spec-key doc] [["CHANNEL_UIDS" :channel-control "MIDI channel control"]
                                                ["CC_UIDS" :cc-control "CC number control"]
-                                               ["LABEL_UIDS" :label-control "label text input"]]]
+                                               ["LABEL_UIDS" :label-control "label text input"]
+                                               ["CURVE_UIDS" :curve-control "curve button"]]]
                   (str "    /** Each track's " doc ", in track order. */\n"
                        "    public static var " constant "(default, never):Array<Int> = "
                        (uid-list (keep #(get (get specs %) spec-key) tracks)) ";\n")))
@@ -536,7 +745,7 @@
          "    }\n"
          "}\n")))
 
-(defn- render-timeslider-composition-class [config placed]
+(defn- render-timeslider-composition-class [config placed popups]
   (let [{:keys [package generated-package composition-class layout-class control-ids-class]} (:application config)
         specs (:components config)
         tracks (timeslider-tracks specs)
@@ -546,7 +755,9 @@
          "import " package ".TimeSliderSequencer;\n"
          (view-import (:application config) "TimeSliderView")
          (widget-imports (:application config))
-         "private typedef ControlIds = " control-class ";\n\n"
+         "private typedef ControlIds = " control-class ";\n"
+         (popups-typedef config popups)
+         (if (empty? popups) "\n" "")
          "class " composition-class " {\n"
          "    /** Each track's panel rectangle [x, y, width, height], in track order (for views only). */\n"
          "    public static var TRACK_RECTS(default, never):Array<Array<Float>> = [\n"
@@ -563,10 +774,10 @@
          "    }\n"
          "}\n")))
 
-(defn- render-composition-class [config placed]
+(defn- render-composition-class [config placed popups]
   (case (get-in config [:application :composition-kind] :gbloink-world)
-    (:gbloink-world :worldofcake-components) (render-worldofcake-composition-class config placed)
-    :timeslider (render-timeslider-composition-class config placed)
+    (:gbloink-world :worldofcake-components) (render-worldofcake-composition-class config placed popups)
+    :timeslider (render-timeslider-composition-class config placed popups)
     (throw (ex-info "Unsupported composition kind" {:kind (get-in config [:application :composition-kind])}))))
 
 
@@ -618,6 +829,21 @@
            "\n        ];\n"
            "    }\n"))))
 
+(defn- render-haxe-knob-scales
+  "Each knob's position-to-value scale, by control ID. Native hosts send curved knobs' positions,
+  and their harness turns them into values (and values back into positions) with these."
+  [ordered specs control-ids]
+  (str "\n    /** Each knob's scale (position 0..1 to value), by control ID. */\n"
+       "    public static function knobScales():Map<Int, worldofcake.curve.KnobScale> {\n"
+       "        var scales = new Map<Int, worldofcake.curve.KnobScale>();\n"
+       (apply str (for [id ordered
+                        :let [spec (get specs id)]
+                        :when (= :knob (:kind spec))]
+                    (str "        scales.set(" (control-ids id) ", new worldofcake.curve.KnobScale("
+                         (fmt (:minimum spec)) ", " (fmt (:maximum spec)) ", " (pr-str (knob-curve spec)) "));\n")))
+       "        return scales;\n"
+       "    }\n"))
+
 (defn- render-haxe-control-ids-class [config placed control-ids]
   (let [{:keys [generated-package composition-class control-ids-class]} (:application config)
         specs (:components config)
@@ -643,6 +869,7 @@
          "    public static var REDRAW_CONTROL_UIDS:Array<Int> = " redraw-values ";\n"
          (render-haxe-control-outputs (:outputs config))
          (render-haxe-display-sources specs)
+         (render-haxe-knob-scales ordered specs control-ids)
          "}\n")))
 
 (defn- render-cpp-control-ids-header [config placed control-ids]
@@ -685,12 +912,13 @@
            (if (empty? tracks)
              ""
              (str "/** Each TimeSlider lane's regions, in track order. */\n"
-                  "struct LaneRegions { juce::Rectangle<double> track, label, channel, cc; };\n"
+                  "struct LaneRegions { juce::Rectangle<double> track, label, channel, cc, curve; };\n"
                   "inline const std::array<LaneRegions, " (count tracks) "> kLaneRegions{{"
                   (str/join ", " (for [id tracks
                                        :let [spec (get specs id)]]
                                    (str "{" (region id) ", " (region (:label-control spec)) ", "
-                                        (region (:channel-control spec)) ", " (region (:cc-control spec)) "}")))
+                                        (region (:channel-control spec)) ", " (region (:cc-control spec)) ", "
+                                        (region (:curve-control spec)) "}")))
                   "}};\n")))
          "struct Box { juce::Rectangle<double> bounds; juce::uint32 fill; juce::uint32 border; };\n"
          "inline const std::array<Box, " (count boxes*) "> kBoxes{{"
@@ -704,16 +932,18 @@
 (defn- cpp-str [value]
   (pr-str (or value "")))
 
-(defn- render-cpp-control-metadata-header [config placed control-ids]
+(defn- render-cpp-control-metadata-header [config placed control-ids popups]
   (let [id (get-in config [:application :id])
         specs (:components config)
         ordered (ordered-control-keys placed specs)]
     (str "// Generated by WorldOfCake laylagen from EDN component metadata. Do not edit directly.\n"
-         "#pragma once\n#include <array>\n#include <cstddef>\n#include <cstdint>\n#include <cstring>\n#include <cmath>\n\n"
+         "#pragma once\n#include <array>\n#include <cstddef>\n#include <cstdint>\n\n"
+         "#include \"WorldOfCakePopupLayout.h\"\n\n"
          "namespace worldofcake::metadata::" id " {\n"
          "struct Choice { const char* label; double value; std::uint32_t colour; };\n"
          "struct SemanticSelect { int controlId; const Choice* choices; std::size_t choiceCount; int defaultIndex; const char* label; const char* tooltip; const char* presentation; const char* unit; const char* output; };\n"
-         "struct Knob { int controlId; double minimum; double maximum; double defaultValue; const char* label; const char* shortLabel; const char* tooltip; std::uint32_t colour; const char* scale; const char* mapping; const char* unit; const char* output; bool showLabel; };\n"
+         "/** A knob. When `curved`, the host works in positions (0..1): it sends them with setKnobPosition and shows the positions the model publishes; the Haxe KnobScale does the mapping. Otherwise it works in values from minimum to maximum. */\n"
+         "struct Knob { int controlId; double minimum; double maximum; double defaultValue; double defaultPosition; const char* label; const char* shortLabel; const char* tooltip; std::uint32_t colour; const char* scale; bool curved; const char* unit; const char* output; bool showLabel; };\n"
          "struct Button { int controlId; const char* label; const char* tooltip; std::uint32_t colour; const float* icon; std::size_t iconLength; };\n"
          "struct Text { const char* text; std::uint32_t colour; };\n"
          "struct Track { int controlId; std::uint32_t colour; };\n"
@@ -724,9 +954,9 @@
                           (str "{" (cpp-str id) ", " (cpp-str (or label id)) ", " channel ", " cc "}")))
          "}};\n"
          "struct TextInput { int controlId; const char* label; const char* tooltip; const char* defaultText; };\n"
-         "constexpr double clamp01(double value) { return value < 0.0 ? 0.0 : (value > 1.0 ? 1.0 : value); }\n"
-         "inline double normalize(const Knob& parameter, double value) { if (parameter.maximum == parameter.minimum) return 0.0; const double v = clamp01((value - parameter.minimum) / (parameter.maximum - parameter.minimum)); return std::strcmp(parameter.mapping, \"logarithmic\") == 0 ? std::log(value / parameter.minimum) / std::log(parameter.maximum / parameter.minimum) : v; }\n"
-         "inline double denormalize(const Knob& parameter, double normalized) { const double v = clamp01(normalized); return std::strcmp(parameter.mapping, \"logarithmic\") == 0 ? parameter.minimum * std::pow(parameter.maximum / parameter.minimum, v) : parameter.minimum + v * (parameter.maximum - parameter.minimum); }\n"
+         "/** Opens a curve editor (its pop-up page); the curve is text (a curve expression in x) the host submits as text. */\n"
+         "struct CurveButton { int controlId; const char* label; const char* tooltip; std::uint32_t colour; const popup::Layout* popup; };\n"
+         (render-cpp-popups popups)
          (apply str
           (for [component-id ordered
                 :let [spec (get specs component-id)
@@ -743,7 +973,7 @@
                       symbol (safe-symbol component-id)
                       control-id (control-ids component-id)]
                 :when (= (:kind spec) :knob)]
-            (str "inline constexpr Knob k" (str/capitalize symbol) "{" control-id ", " (fmt (:minimum spec)) ", " (fmt (:maximum spec)) ", " (fmt (:default spec)) ", " (cpp-str (or (:label spec) component-id)) ", " (cpp-str (or (:short-label spec) (:label spec) component-id)) ", " (cpp-str (:tooltip spec)) ", " (or (:colour spec) "0x606874") ", " (cpp-str (or (:scale spec) "linear")) ", " (cpp-str (if (= (:mapping spec) :logarithmic) "logarithmic" "linear")) ", " (cpp-str (name (or (:unit spec) :none))) ", " (cpp-str (name (or (:output spec) :none))) ", " (if (false? (:show-label spec)) "false" "true") "};\n")))
+            (str "inline constexpr Knob k" (str/capitalize symbol) "{" control-id ", " (fmt (:minimum spec)) ", " (fmt (:maximum spec)) ", " (fmt (:default spec)) ", " (fmt (knob-default-position spec)) ", " (cpp-str (or (:label spec) component-id)) ", " (cpp-str (or (:short-label spec) (:label spec) component-id)) ", " (cpp-str (:tooltip spec)) ", " (or (:colour spec) "0x606874") ", " (cpp-str (or (:scale spec) "linear")) ", " (if (knob-curved? spec) "true" "false") ", " (cpp-str (name (or (:unit spec) :none))) ", " (cpp-str (name (or (:output spec) :none))) ", " (if (false? (:show-label spec)) "false" "true") "};\n")))
          (apply str
           (for [component-id ordered
                 :let [spec (get specs component-id)
@@ -772,18 +1002,26 @@
                       control-id (control-ids component-id)]
                 :when (= (:kind spec) :text-input)]
             (str "inline constexpr TextInput k" (str/capitalize symbol) "{" control-id ", " (cpp-str (or (:label spec) component-id)) ", " (cpp-str (:tooltip spec)) ", " (cpp-str (:default spec)) "};\n")))
+         (apply str
+          (for [component-id ordered
+                :let [spec (get specs component-id)]
+                :when (= (:kind spec) :curve-button)]
+            (str "inline constexpr CurveButton k" (str/capitalize (safe-symbol component-id)) "{" (control-ids component-id) ", "
+                 (cpp-str (or (:label spec) component-id)) ", " (cpp-str (:tooltip spec)) ", " (or (:colour spec) "0x606874") ", &"
+                 (cpp-popup-symbol (:opens spec)) "};\n")))
          (let [tracks (timeslider-tracks specs)
                ref (fn [id] (if id (str "&k" (str/capitalize (safe-symbol id))) "nullptr"))]
            (if (empty? tracks)
              ""
              (str "/** TimeSlider lanes, in track order: each lane's track and its per-lane controls. */\n"
-                  "struct Lane { const Track* track; const TextInput* label; const SemanticSelect* channel; const SemanticSelect* cc; };\n"
+                  "struct Lane { const Track* track; const TextInput* label; const SemanticSelect* channel; const SemanticSelect* cc; const CurveButton* curve; };\n"
                   "constexpr std::size_t kLaneCount = " (count tracks) ";\n"
                   "inline constexpr std::array<Lane, kLaneCount> kLanes{{"
                   (str/join ", " (for [id tracks
                                        :let [spec (get specs id)]]
                                    (str "{" (ref id) ", " (ref (:label-control spec)) ", "
-                                        (ref (:channel-control spec)) ", " (ref (:cc-control spec)) "}")))
+                                        (ref (:channel-control spec)) ", " (ref (:cc-control spec)) ", "
+                                        (ref (:curve-control spec)) "}")))
                   "}};\n")))
          (render-cpp-model-constants config)
          "}\n")))
@@ -806,9 +1044,11 @@
   "Pure generation core. Returns relative paths and deterministic contents."
   [document config]
   (let [config (expand-specs config)
-        root (validate-config document config)
+        [root app-pages] (document-pages document)
+        root (validate-config root config)
         placed (calculate-geometry root (:geometry config) (:components config))
         specs (:components config)
+        popups (resolve-popups specs app-pages config)
         control-ids (assign-control-ids placed specs)
         {:keys [id generated-package composition-class layout-class control-ids-class]} (:application config)
         package-path (str/replace generated-package "." "/")
@@ -818,11 +1058,13 @@
              (when (= :timeslider (get-in config [:application :composition-kind]))
                {(str package-path "/" (timeslider-tracks-class composition-class) ".hx") (render-timeslider-tracks-class config)})
              {(str package-path "/" layout-class ".hx") (render-layout-class config placed)
-             (str package-path "/" composition-class ".hx") (render-composition-class config placed)
+             (str package-path "/" composition-class ".hx") (render-composition-class config placed popups)
              (str package-path "/" control-class ".hx") (render-haxe-control-ids-class config placed control-ids)
-             (str package-path "/geometry.edn") (with-out-str (pprint/pprint placed))})
+             (str package-path "/geometry.edn") (with-out-str (pprint/pprint placed))}
+             (when (seq popups)
+               {(str package-path "/" (popups-class composition-class) ".hx") (render-haxe-popups-class config popups)}))
      :native-files {(str "worldofcake/generated/" id "/" control-class ".h") (render-cpp-control-ids-header config placed control-ids)
-                    (str "worldofcake/generated/" id "/" (str/capitalize id) "ControlMetadataGenerated.h") (render-cpp-control-metadata-header config placed control-ids)
+                    (str "worldofcake/generated/" id "/" (str/capitalize id) "ControlMetadataGenerated.h") (render-cpp-control-metadata-header config placed control-ids popups)
                     (str "worldofcake/generated/juce/" id "/LayoutGenerated.h") (render-cpp-juce-layout-header config placed)}
      :warnings []}))
 
@@ -837,6 +1079,8 @@
         placed {:node-type :layout :layout-type :vertical
                 :children (vec (for [id (model-order specs)] {:node-type :leaf :id id}))}
         control-ids (assign-control-ids placed specs)
+        ;; Pop-up pages don't depend on the panel layout, so model-only targets get them too.
+        popups (resolve-popups specs {} config)
         {:keys [id generated-package composition-class control-ids-class]} (:application config)
         package-path (str/replace generated-package "." "/")
         control-class (or control-ids-class (default-control-ids-class composition-class))]
@@ -846,7 +1090,7 @@
                {(str package-path "/" (timeslider-tracks-class composition-class) ".hx") (render-timeslider-tracks-class config)})
              {(str package-path "/" control-class ".hx") (render-haxe-control-ids-class config placed control-ids)})
      :native-files {(str "worldofcake/generated/" id "/" control-class ".h") (render-cpp-control-ids-header config placed control-ids)
-                    (str "worldofcake/generated/" id "/" (str/capitalize id) "ControlMetadataGenerated.h") (render-cpp-control-metadata-header config placed control-ids)}
+                    (str "worldofcake/generated/" id "/" (str/capitalize id) "ControlMetadataGenerated.h") (render-cpp-control-metadata-header config placed control-ids popups)}
      :warnings []}))
 
 (def hxcpp-targets

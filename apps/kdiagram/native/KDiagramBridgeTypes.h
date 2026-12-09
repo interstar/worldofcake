@@ -23,6 +23,8 @@ namespace worldofcake
         {
             double x = 0.0, y = 0.0, targetX = 0.0, targetY = 0.0;
             double speed = 0.0;
+            // Where the cursor's speed knob is turned to (0..1), from the knob's curve in Haxe.
+            double speedPosition = 0.0;
             int colour = 0, channel = 1;
             bool moving = false;
         };
@@ -38,6 +40,7 @@ namespace worldofcake
             int selectedCursor = 0;
             int scaleIndex = 0;
             double noteLength = 0.05;
+            double noteLengthPosition = 0.0;
             std::vector<KDiagramNodeSnapshot> nodes;
             std::vector<KDiagramArcSnapshot> arcs;
             std::array<KDiagramCursorSnapshot, 3> cursors{};

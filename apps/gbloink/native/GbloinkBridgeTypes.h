@@ -42,6 +42,8 @@ namespace worldofcake
             double logicalTime = 0.0;
             std::array<BallSnapshot, 3> balls{};
             std::array<double, 3> ballSpeeds{};
+            // Where each speed knob is turned to (0..1), from the knob's curve in Haxe.
+            std::array<double, 3> ballSpeedPositions{};
             std::array<int, 3> ballNoteVelocities{{100, 100, 100}};
             std::vector<GbloinkBlockSnapshot> blocks;
             // Bounded cosmetic history. Readers do not consume the musical event queue.
@@ -54,6 +56,7 @@ namespace worldofcake
             bool edgeNotes = false;
             int scaleIndex = 0;
             double noteLength = 0.05;
+            double noteLengthPosition = 0.0;
         };
     } // namespace bridge
 } // namespace worldofcake

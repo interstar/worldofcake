@@ -4,6 +4,7 @@ import generated.timeslider.TimeSliderCompositionGenerated;
 import generated.timeslider.TimeSliderLayoutGenerated;
 import generated.timeslider.TimeSliderTracksGenerated;
 import js.html.CanvasRenderingContext2D;
+import worldofcake.web.ui.CurveButton;
 import worldofcake.web.ui.Paint;
 import worldofcake.web.ui.SemanticSelect;
 import worldofcake.web.ui.TextInput;
@@ -35,6 +36,9 @@ class TimeSliderWebView extends WebPanelView {
         ccSelects.push(select);
         addChild(select);
     }
+
+    /** Each lane's curve button (it follows the model's curve itself as the panel redraws). */
+    public function addCurveButton(button:CurveButton):Void addChild(button);
 
     public function addLabelInput(input:TextInput):Void {
         labelInputs.push(input);

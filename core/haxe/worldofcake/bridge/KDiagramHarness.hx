@@ -4,7 +4,7 @@ import worldofcake.SeededRandomSource;
 /** One KDiagram model owned by one native runner. */
 class KDiagramHarness extends SequencerHarness {
  var inst:KDiagramSequencer;
- public function new(seed:Int) { var model = new KDiagramSequencer(new SeededRandomSource(seed)); super(model); inst = model; }
+ public function new(seed:Int) { var model = new KDiagramSequencer(new SeededRandomSource(seed)); super(model, generated.kdiagram.KDiagramControlIdsGenerated.knobScales()); inst = model; }
  override public function destroy():Void { super.destroy(); inst = null; }
  public function click(x:Float,y:Float):Void if(inst!=null)inst.playAreaMouseDown(x,y);
  public function setValue(i:Int,v:Float):Void if(inst!=null)inst.newValue(i,v);

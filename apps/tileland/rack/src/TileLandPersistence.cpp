@@ -27,14 +27,11 @@ void TileLand::dataFromJson(json_t* root)
     }
     runner->importStateJson(state);
     const auto snapshot = runner->latestVisualSnapshot();
+    // The model publishes where each speed knob should be turned to (see KnobScale in Haxe).
     for (int i = 0; i < 3; ++i) {
-        const float speed = static_cast<float>(snapshot.cursors[i].speed);
-        const auto* parameter = std::array<const worldofcake::metadata::tileland::Knob*, 3>{
-            &worldofcake::metadata::tileland::kRedspeed,
-            &worldofcake::metadata::tileland::kGreenspeed,
-            &worldofcake::metadata::tileland::kBluespeed}[static_cast<std::size_t>(i)];
-        params[SPEED_CURSOR1_PARAM + i].setValue(static_cast<float>(worldofcake::metadata::tileland::normalize(*parameter, speed)));
-        lastSpeed[i] = speed;
+        const float position = static_cast<float>(snapshot.cursors[i].speedPosition);
+        params[SPEED_CURSOR1_PARAM + i].setValue(position);
+        lastSpeedPosition[i] = position;
     }
     params[PAUSE_PARAM].setValue(snapshot.paused ? 1.f : 0.f);
     lastPause = snapshot.paused ? 1 : 0;

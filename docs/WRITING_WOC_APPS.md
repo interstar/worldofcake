@@ -232,6 +232,7 @@ Rules:
 - Every leaf id needs an EDN component; every EDN component must appear in the layout (or be a labelled container). The generator reports both.
 - Spacers are components too (`{:kind :spacer}`).
 - Geometry comes from the EDN `:geometry`: `:panel-width/:panel-height`, `:outer-padding` or per-side `:padding-*`, `:root-gap`, `:nested-gap`, `:gaps-by-depth`. Rack layouts are in millimetres; desktop layouts in panel units (the window scales them).
+- **Pop-ups are pages.** A Layla pages document (`{main: [...] mypopup: [...]}`) has the panel as its first page and pop-ups after it; the EDN configures each under `:pages` and a component opens one with `:opens`. Shared pop-ups (the curve editor) are in `core/popups/`. See [POPUPS.md](POPUPS.md).
 
 ---
 
@@ -240,13 +241,14 @@ Rules:
 | `:kind` | What it is | Common keys |
 | --- | --- | --- |
 | `:play-area` | the model's interactive world | `:local-width :local-height` (or `:local-min/max-x/y`) |
-| `:knob` | rotary value | `:minimum :maximum :default :mapping (:linear/:logarithmic) :colour :label :show-label :tooltip` |
+| `:knob` | rotary value | `:minimum :maximum :default :mapping (:linear/:logarithmic) :colour :label :show-label :tooltip`; or, instead of `:mapping`, `:curve "pow(x, 2)"` (a curve expression, see `core/haxe/worldofcake/curve/Curve.hx`) with `:default-position` (0..1, where the knob starts) |
 | `:slider` | linear value | `:minimum :maximum :default :vertical :colour` |
 | `:semantic-select` | one of a set of choices | `:choices [{:value :label :colour}]` or `:choice-range {:from :to :format}`, `:default-index`, `:presentation "compact"` |
 | `:button` | momentary | `:label :icon :colour` |
 | `:toggle` | on/off | `:label :icon :default` |
 | `:text-input` | text the model keeps | `:label :default :tooltip` |
-| `:timeslider-track` | a TimeSlider lane | `:colour :label-control :channel-control :cc-control` |
+| `:curve-button` | a picture of a curve; opens the curve editor | `:opens` (a `:curve-editor` pop-up page, normally the core `"curveeditor"`, see [POPUPS.md](POPUPS.md)) `:label :colour :tooltip`. The sequencer must implement `worldofcake.curve.ICurveSource`; the curve arrives as text through `textSubmitted` |
+| `:timeslider-track` | a TimeSlider lane | `:colour :label-control :channel-control :cc-control :curve-control` |
 | `:text` | static panel text | `:text :colour` |
 | `:spacer` | empty space | |
 | `:box` | (labelled containers only) a card behind a group | `:fill :fill-alpha :border :border-alpha :padding` |

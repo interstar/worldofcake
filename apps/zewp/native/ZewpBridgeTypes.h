@@ -36,6 +36,8 @@ namespace worldofcake
             bool paused = false;
             int population = 0;
             double speedMultiplier = 1.0;
+            // Where the speed knob is turned to (0..1), from the knob's curve in Haxe.
+            double speedPosition = 0.0;
             std::vector<ZewpAgentSnapshot> agents;
             std::vector<ZewpBlockSnapshot> blocks;
         };

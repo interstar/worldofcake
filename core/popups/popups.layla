@@ -1,0 +1,8 @@
+{
+  curveeditor: [
+    <title/popuptitle(344) close/closebox(20)>(20)
+    <graph/curvegraph(220) presets/curvepresets(144)>(220)
+    formula/curveformula(26)
+    message/popupmessage(18)
+  ]
+}

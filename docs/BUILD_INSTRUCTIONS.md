@@ -141,6 +141,28 @@ The JUCE and Rack builds compile each app's Haxe harness with hxcpp from a gener
 
 To change a harness build, change the app's metadata (or, for something every app needs, the generator) and regenerate.
 
+## Curve expression parser
+
+Curve text (`pow(x, 2)`, `smooth((0,0) (1,1))`; see `architecture.md` §3, *Curves*) is read by
+`core/haxe/worldofcake/curve/CurveExprParser.hx`, which is generated from the PEG grammar
+`core/grammar/curve.peg` by haxtraparse. The generated parser is **checked in**, so normal
+builds need neither haxtraparse nor Clojure. Regenerate it only after changing the grammar:
+
+```bash
+HAXTRAPARSE=/path/to/haxtraparse core/scripts/generate-curve-parser.sh
+```
+
+This needs a haxtraparse checkout and the Clojure CLI (`clj`). The script runs
+`clj -M:run core/grammar/curve.peg -c CurveExprParser -p worldofcake.curve -o <out> -f peg`
+from the haxtraparse checkout. Never edit `CurveExprParser.hx` by hand. Meaning that the grammar
+can't express (names, function argument counts, error messages) belongs in the hand-written
+compiler, `Curve.hx`. After regenerating, run the curve tests:
+
+```bash
+haxe core/test/test-curve-headless.hxml
+haxe core/test/test-curve-editor-headless.hxml
+```
+
 ## Native C++ unit tests
 
 `bridge/native/tests/*_test.cpp` are plain C++ (control metadata conversion, coordinates, the note output scheduler). The build-everything scripts compile and run each one; by hand on Windows (the metadata test reads the Rack tree):

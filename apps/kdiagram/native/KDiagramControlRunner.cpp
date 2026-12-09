@@ -97,6 +97,7 @@ namespace worldofcake::bridge
         n.selectedCursor = harness->selected();
         n.scaleIndex = harness->scaleIndex();
         n.noteLength = harness->noteLength();
+        n.noteLengthPosition = harness->knobPosition(control::kdiagram::kNoteLength, n.noteLength);
         setDiagnosticStage(DiagnosticStage::graphSnapshot);
         auto nc = harness->nodeCount();
         n.nodes.reserve((size_t)nc);
@@ -121,6 +122,7 @@ namespace worldofcake::bridge
             q.targetX = harness->cursorTargetX(i);
             q.targetY = harness->cursorTargetY(i);
             q.speed = harness->cursorSpeed(i);
+            q.speedPosition = harness->knobPosition(control::kdiagram::speedUid(i), q.speed);
             q.colour = harness->cursorColour(i);
             q.channel = harness->cursorChannel(i);
             q.moving = harness->cursorMoving(i);

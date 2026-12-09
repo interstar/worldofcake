@@ -4,6 +4,7 @@ import openfl.display.Sprite;
 import openfl.display.Graphics;
 import worldofcake.IControlPanelView;
 import worldofcake.ui.Chrome;
+import worldofcake.ui.CurveButton;
 import worldofcake.ui.SemanticSelect;
 import worldofcake.ui.TextInput;
 
@@ -17,6 +18,7 @@ class TimeSliderView extends Sprite implements IControlPanelView {
     private var channelSelects:Array<SemanticSelect>;
     private var ccSelects:Array<SemanticSelect>;
     private var labelInputs:Array<TextInput>;
+    private var curveButtons:Array<CurveButton>;
     /** Label each field last showed from the model; a field is only refreshed when the model's label changes. */
     private var shownLabels:Array<String>;
 
@@ -26,6 +28,7 @@ class TimeSliderView extends Sprite implements IControlPanelView {
         channelSelects = [];
         ccSelects = [];
         labelInputs = [];
+        curveButtons = [];
         shownLabels = [];
     }
 
@@ -44,6 +47,12 @@ class TimeSliderView extends Sprite implements IControlPanelView {
         labelInputs.push(input);
         shownLabels.push(null);
         addChild(input);
+    }
+
+    /** Each lane's curve button; it opens the lane's curve editor over the panel. */
+    public function addCurveButton(button:CurveButton):Void {
+        curveButtons.push(button);
+        addChild(button);
     }
 
     public function redrawDirty():Void {
@@ -88,6 +97,8 @@ class TimeSliderView extends Sprite implements IControlPanelView {
             // Selector choices are the numbers from their first value: channels from 1, CC numbers from 0.
             if (i < channelSelects.length) channelSelects[i].setSelectedIndex(engine.getChannel(i) - 1);
             if (i < ccSelects.length) ccSelects[i].setSelectedIndex(engine.getCcNumber(i));
+            // Curve buttons follow the model's curves (and an open editor its lane's value).
+            if (i < curveButtons.length) curveButtons[i].refresh();
             if (i < labelInputs.length && engine.getLabel(i) != shownLabels[i]) {
                 shownLabels[i] = engine.getLabel(i);
                 labelInputs[i].setText(shownLabels[i]);

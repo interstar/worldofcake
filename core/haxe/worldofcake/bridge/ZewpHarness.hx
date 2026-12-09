@@ -8,7 +8,7 @@ class ZewpHarness extends SequencerHarness {
     var inst:ZewpSequencer;
     public function new(seed:Int) {
         var model = new ZewpSequencer(new SeededRandomSource(seed));
-        super(model);
+        super(model, generated.zewp.ZewpControlIdsGenerated.knobScales());
         inst = model;
     }
     override public function destroy():Void { super.destroy(); inst = null; }

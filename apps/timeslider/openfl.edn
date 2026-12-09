@@ -8,6 +8,7 @@
             :gaps-by-depth {2 4.0}}
  :components
  {"lane{n}label" {:view-hook "addLabelInput"}
+  "lane{n}curve" {:view-hook "addCurveButton"}
   "lane{n}channel" {:presentation "compact" :view-hook "addChannelSelect"}
   "lane{n}cc" {:presentation "compact" :view-hook "addCcSelect"}
 

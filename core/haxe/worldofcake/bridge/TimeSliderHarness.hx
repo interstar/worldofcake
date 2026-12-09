@@ -5,7 +5,7 @@ import worldofcake.LocalPoint;
 class TimeSliderHarness extends SequencerHarness {
  var instance:TimeSliderSequencer;
  /** The lane count is the target's (generated); travel times default to the app's. */
- public function new() { var model = new TimeSliderSequencer(); super(model); instance = model; }
+ public function new() { var model = new TimeSliderSequencer(); super(model, generated.timeslider.TimeSliderControlIdsGenerated.knobScales()); instance = model; }
  override public function destroy():Void { super.destroy(); instance = null; }
  /** A click in a lane's own space: x 0 (left) .. 1 (right), y 0 (bottom) .. 1 (top). */
  public function click(uid:Int,x:Float,y:Float):Void if(instance!=null)instance.mouseDown(uid,new LocalPoint(x,y));
@@ -14,6 +14,16 @@ class TimeSliderHarness extends SequencerHarness {
  public function sliderCcNumber(i:Int):Int return valid(i)?instance.getCcNumber(i):0;
  public function sliderLabel(i:Int):String return valid(i)?instance.getLabel(i):"";
  public function submitText(uid:Int,text:String):Void if(instance!=null)instance.textSubmitted(uid,text);
+ /** A lane's curve: the text in use (saved), the text last submitted, and what is wrong with it ("" when nothing). Change it with submitText on the lane's curve control. */
+ public function sliderCurveText(i:Int):String return valid(i)?instance.getCurveText(i):"x";
+ public function sliderCurveDraft(i:Int):String return valid(i)?instance.getCurveDraft(i):"x";
+ public function sliderCurveError(i:Int):String { var e = valid(i) ? instance.getCurveError(i) : null; return e == null ? "" : e; }
+ /** A lane's curve at x (0..1), for drawing it. */
+ public function sliderCurveAt(i:Int,x:Float):Float { var c = valid(i) ? instance.getCurve(i) : null; return c == null ? x : c.map(x); }
+ /** The curve editor's preset curves, for native editors. */
+ public function curvePresetCount():Int return worldofcake.curve.CurveEditorModel.PRESETS.length;
+ public function curvePresetName(i:Int):String return worldofcake.curve.CurveEditorModel.PRESETS[i].name;
+ public function curvePresetText(i:Int):String return worldofcake.curve.CurveEditorModel.PRESETS[i].text;
  public function sliderCount():Int return instance==null?0:instance.getSliders().length;
  /** Lane value and target, 0 (bottom) .. 1 (top). */
  public function sliderValue(i:Int):Float return valid(i)?instance.getSliders()[i].value:0;

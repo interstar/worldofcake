@@ -150,6 +150,53 @@ class TestTimeSliderHeadless {
         check("timeslider old routing and label restore", app.getChannel(0) == 3 && app.getCcNumber(0) == 20 && app.getLabel(0) == "Cutoff");
     }
 
+    /**
+        Each lane's output is its value through its curve. Curves arrive as text, a mistake keeps
+        the last good curve playing, and curves are saved and survive reset.
+    **/
+    static function testCurves():Void {
+        var app = make();
+        var lane = app.getControlOutputs()[0];
+        check("timeslider lanes start straight", app.getCurveText(0) == "x" && near(lane.value, 0.5));
+        app.textSubmitted(TimeSliderSequencer.curveUid(0), "1 - x");
+        check("timeslider curve text sets the curve", app.getCurveText(0) == "1 - x" && app.getCurveError(0) == null);
+        app.mouseDown(app.getSliders()[0].uid, new LocalPoint(1.0, 0.8));
+        app.advanceTime(1.0);
+        check("timeslider output goes through the curve", near(app.getSliders()[0].value, 0.8) && near(lane.value, 0.2));
+        check("timeslider lane output", near(app.laneOutput(0), 0.2));
+
+        var error = app.setCurveText(0, "pow(x,");
+        check("timeslider curve mistake reported", error != null && app.getCurveError(0) != null);
+        check("timeslider curve mistake keeps the last good curve", app.getCurveText(0) == "1 - x" && near(lane.value, 0.2));
+        check("timeslider curve draft kept for the editor", app.getCurveDraft(0) == "pow(x,");
+        app.setCurveText(0, "");
+        check("timeslider empty curve is straight", app.getCurveError(0) == null && near(lane.value, 0.8));
+
+        app.setCurveText(1, "interp((0,0) (0.5,0.9) (1,1))");
+        app.setCurveText(2, "pow(x,");
+        var state = app.curveState(TimeSliderSequencer.curveUid(1));
+        check("timeslider curve state", state != null && state.text == "interp((0,0) (0.5,0.9) (1,1))" && state.error == null
+            && near(state.input, 0.5));
+        check("timeslider curve state only for curve buttons", app.curveState(TimeSliderSequencer.labelUid(1)) == null);
+        check("timeslider curve changes the output at once", near(app.getControlOutputs()[1].value, 0.9));
+
+        var json = app.exportStateJson();
+        var restored = make();
+        restored.importStateJson(json);
+        check("timeslider curve restored", restored.getCurveText(1) == "interp((0,0) (0.5,0.9) (1,1))");
+        check("timeslider saves the curve in use, not a mistake", restored.getCurveText(2) == "x" && restored.getCurveError(2) == null);
+        check("timeslider restored output uses the curve", near(restored.getControlOutputs()[1].value, 0.9));
+        app.reset();
+        check("timeslider reset keeps curves", app.getCurveText(1) == "interp((0,0) (0.5,0.9) (1,1))");
+
+        var old = make();
+        old.importStateJson(json.split('"v":6').join('"v":5'));
+        check("timeslider v5 state still loads", near(old.getSliders()[1].value, 0.5));
+        var bad = make();
+        bad.importStateJson(json.split('interp((0,0) (0.5,0.9) (1,1))').join('nonsense('));
+        check("timeslider unreadable saved curve leaves the lane straight", bad.getCurveText(1) == "x" && near(bad.getSliders()[0].value, 0.8));
+    }
+
     public static function main():Void {
         testCadence();
         testPauseAndInvalidDelta();
@@ -159,6 +206,7 @@ class TestTimeSliderHeadless {
         testPixelStateConverts();
         testCcNumbersAndLabels();
         testMutedOutputs();
+        testCurves();
         if (failures > 0) {
             Sys.println('$failures TimeSlider headless test(s) failed');
             Sys.exit(1);

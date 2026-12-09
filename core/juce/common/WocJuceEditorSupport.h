@@ -1,6 +1,7 @@
 #pragma once
 
 #include "WocJuceCoordinateMapper.h"
+#include "WorldOfCakeBridgeTypes.h"
 
 #include <cmath>
 #include <cstddef>
@@ -226,8 +227,13 @@ class ChromeLookAndFeel final : public juce::LookAndFeel_V4
 };
 
 /**
-    An arc knob driven by generated knob metadata (range, log mapping, colour, tooltip); no text box.
-    `interval` quantises the value (e.g. 1 for octaves and MIDI velocity); 0 is continuous.
+    An arc knob driven by generated knob metadata (range, colour, tooltip); no text box.
+
+    A curved knob (`metadata.curved`, e.g. logarithmic) works in positions: its slider runs 0..1,
+    `knobCommand` sends the position and the editor shows the position the model publishes. The
+    curve itself is applied in Haxe (KnobScale), never here. A linear knob works in values from
+    minimum to maximum; `interval` quantises them (e.g. 1 for octaves and MIDI velocity), 0 is
+    continuous.
 */
 template <typename KnobMetadata>
 void configureKnob(juce::Slider& slider, const KnobMetadata& metadata, double interval = 0.0)
@@ -235,12 +241,28 @@ void configureKnob(juce::Slider& slider, const KnobMetadata& metadata, double in
     slider.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
     slider.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
     slider.setRotaryParameters(juce::degreesToRadians(225.0f), juce::degreesToRadians(495.0f), true);
-    slider.setRange(metadata.minimum, metadata.maximum, interval);
-    if (std::strcmp(metadata.mapping, "logarithmic") == 0)
-        slider.setSkewFactorFromMidPoint(std::sqrt(metadata.minimum * metadata.maximum));
-    slider.setValue(metadata.defaultValue, juce::dontSendNotification);
+    if (metadata.curved) {
+        slider.setRange(0.0, 1.0, 0.0);
+        slider.setValue(metadata.defaultPosition, juce::dontSendNotification);
+    } else {
+        slider.setRange(metadata.minimum, metadata.maximum, interval);
+        slider.setValue(metadata.defaultValue, juce::dontSendNotification);
+    }
     slider.setColour(juce::Slider::rotarySliderFillColourId, rgb(metadata.colour));
     slider.setTooltip(tooltipFor(metadata.tooltip, metadata.label));
+}
+
+/** The command for a knob's slider value: its position when curved, its value otherwise (see configureKnob). */
+template <typename KnobMetadata>
+worldofcake::bridge::ControlCommand knobCommand(const KnobMetadata& metadata, double sliderValue)
+{
+    if (metadata.curved)
+        return worldofcake::bridge::knobPositionCommand(metadata.controlId, sliderValue);
+    worldofcake::bridge::ControlCommand command;
+    command.kind = worldofcake::bridge::CommandKind::setValue;
+    command.controlId = metadata.controlId;
+    command.value = sliderValue;
+    return command;
 }
 
 constexpr float knobLabelHeight = 16.0f;

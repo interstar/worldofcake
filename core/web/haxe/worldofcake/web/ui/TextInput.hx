@@ -12,7 +12,7 @@ import worldofcake.WindowPoint;
     a click asks the view for a real text field over it (`WebPanelView.editText`),
     and the result reaches the model as `textSubmitted(uid, text)`.
 **/
-class TextInput extends WidgetBase {
+class TextInput extends WidgetBase implements ITextEditable {
     public static inline var FIELD_HEIGHT:Float = 26;
     public var view:WebPanelView;
     /** True while a text field is open over this input. */
@@ -26,6 +26,7 @@ class TextInput extends WidgetBase {
     }
 
     public function getText():String return text;
+    public function monospace():Bool return false;
     public function setText(value:String):Void text = value == null ? "" : value;
 
     public function submit(value:String):Void {

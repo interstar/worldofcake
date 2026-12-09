@@ -109,11 +109,31 @@
           (recur (keyword (name parent)) chain)
           chain)))))
 
+(defn default-popup-library
+  "The core pop-up library for an app directory (apps/<app> -> core/popups), or nil."
+  [app-dir]
+  (let [dir (io/file app-dir ".." ".." "core" "popups")]
+    (when (.isFile (io/file dir "popups.layla")) (.getCanonicalFile dir))))
+
+(defn with-popup-library
+  "Adds the pop-up library in `library-dir` (popups.layla, popups.edn) to a resolved config: its
+  `:pages` go under the config's (which win), and its Layla source is attached as
+  `:popup-library-layla`. See docs/POPUPS.md. A nil `library-dir` leaves the config as it is."
+  [config library-dir]
+  (if-not library-dir
+    config
+    (let [library (read-edn (io/file library-dir "popups.edn"))]
+      (-> (deep-merge {:pages (:pages library)} config)
+          (assoc :popup-library-layla (slurp (io/file library-dir "popups.layla")))))))
+
 (defn resolve-target
   "Resolved config and layout source for one app directory and target. Returns
-  {:config merged-config, :layla layout-source-or-nil, :chain [target parent ...]}."
-  [app-dir target]
-  (let [app-file (io/file app-dir "app.edn")]
+  {:config merged-config, :layla layout-source-or-nil, :chain [target parent ...]}.
+  The core pop-up library is found from `app-dir` unless `:popup-library` (a directory, or
+  nil for none) is given."
+  [app-dir target & {:as options}]
+  (let [app-file (io/file app-dir "app.edn")
+        library-dir (if (contains? options :popup-library) (:popup-library options) (default-popup-library app-dir))]
     (when-not (.isFile app-file)
       (throw (ex-info (str "No app definition: " (.getPath app-file)) {:app-dir app-dir})))
     (let [chain (overlay-chain app-dir target)
@@ -121,7 +141,7 @@
                           {}
                           (reverse chain))
           layout (some (fn [t] (let [f (target-file app-dir t ".layla")] (when (.isFile f) (slurp f)))) chain)]
-      {:config (resolve-model-refs (expand-repeats (deep-merge (read-edn app-file) overlay)))
+      {:config (with-popup-library (resolve-model-refs (expand-repeats (deep-merge (read-edn app-file) overlay))) library-dir)
        :layla layout
        :chain chain})))
 

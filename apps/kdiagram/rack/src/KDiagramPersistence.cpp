@@ -42,14 +42,11 @@ void KDiagram::dataFromJson(json_t* root)
     }
     runner->importStateJson(state);
     const auto snapshot = runner->latestVisualSnapshot();
+    // The model publishes where each curved knob should be turned to (see KnobScale in Haxe).
     for (int i = 0; i < static_cast<int>(kCursorCount); ++i) {
-        const float speed = static_cast<float>(snapshot.cursors[i].speed);
-        const auto* parameter = std::array<const worldofcake::metadata::kdiagram::Knob*, 3>{
-            &worldofcake::metadata::kdiagram::kRedspeed,
-            &worldofcake::metadata::kdiagram::kGreenspeed,
-            &worldofcake::metadata::kdiagram::kBluespeed}[static_cast<std::size_t>(i)];
-        params[SPEED_CURSOR1_PARAM + i].setValue(static_cast<float>(worldofcake::metadata::kdiagram::normalize(*parameter, speed)));
-        lastSpeed[i] = speed;
+        const float position = static_cast<float>(snapshot.cursors[i].speedPosition);
+        params[SPEED_CURSOR1_PARAM + i].setValue(position);
+        lastSpeedPosition[i] = position;
     }
     baseMidiChannel = snapshot.cursors[0].channel;
     const int selected = static_cast<int>(clampRange(static_cast<float>(snapshot.selectedCursor), 0.f, static_cast<float>(worldofcake::metadata::kdiagram::kSelectcursor.choiceCount - 1)));
@@ -58,9 +55,8 @@ void KDiagram::dataFromJson(json_t* root)
     const int scale = static_cast<int>(clampRange(static_cast<float>(snapshot.scaleIndex), 0.f, static_cast<float>(worldofcake::metadata::kdiagram::kScaleselect.choiceCount - 1)));
     params[SCALE_PARAM].setValue(static_cast<float>(scale));
     lastScaleIdx = scale;
-    params[NOTE_LENGTH_PARAM].setValue(static_cast<float>(
-        worldofcake::metadata::kdiagram::normalize(worldofcake::metadata::kdiagram::kNote_length, snapshot.noteLength)));
-    lastNoteLength = static_cast<float>(snapshot.noteLength);
+    params[NOTE_LENGTH_PARAM].setValue(static_cast<float>(snapshot.noteLengthPosition));
+    lastNoteLengthPosition = static_cast<float>(snapshot.noteLengthPosition);
     params[PAUSE_PARAM].setValue(snapshot.paused ? 1.f : 0.f);
     lastPause = snapshot.paused ? 1 : 0;
     params[TERMINUS_PARAM].setValue(snapshot.terminusEnabled ? 1.f : 0.f);

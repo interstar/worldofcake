@@ -12,7 +12,8 @@ import worldofcake.web.ui.WebPanelView;
 
 typedef TimeSliderSnapshot = {
     time:Float, revision:Int, paused:Bool, muted:Bool,
-    sliders:Array<{value:Float, target:Float, moving:Bool, label:String, channel:Int, cc:Int}>,
+    /** `curve`: how the lane's value becomes its output (curve text); `curveError`: a mistake in the last text, "" when none. */
+    sliders:Array<{value:Float, target:Float, moving:Bool, label:String, channel:Int, cc:Int, curve:String, curveError:String}>,
     outputs:Array<Float>,
     /** Display widgets' data (`WebSupport.displays`), in display-index order. */
     displays:Array<Dynamic>
@@ -22,6 +23,7 @@ typedef TimeSliderSnapshot = {
     TimeSliders for the web target: a controller whose `outputs()` are the lane
     values (0..1, one per lane). JS: `const ts = new WoC.TimeSlider()`.
     `click(uid, x, y)` takes a lane's own space (x 0..1, y 0 bottom .. 1 top).
+    `submitText(curveUid, text)` sets a lane's curve (a mistake keeps the last good curve).
     `new WoC.Panel(element, ts)` shows its panel.
 **/
 @:expose("WoC.TimeSlider")
@@ -63,7 +65,8 @@ class TimeSliderWeb extends TimeSliderHarness implements IWebWorld {
             muted: muted(),
             sliders: [for (i in 0...sliderCount()) {
                 value: sliderValue(i), target: sliderTarget(i), moving: sliderMoving(i),
-                label: sliderLabel(i), channel: sliderChannel(i), cc: sliderCcNumber(i)
+                label: sliderLabel(i), channel: sliderChannel(i), cc: sliderCcNumber(i),
+                curve: sliderCurveText(i), curveError: sliderCurveError(i)
             }],
             outputs: outputs(),
             displays: WebSupport.displays(sequencer)

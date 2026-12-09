@@ -1,6 +1,8 @@
 (ns worldofcake.laylagen.core-test
-  (:require [clojure.test :refer [deftest is testing]]
-            [worldofcake.laylagen.core :as generator]))
+  (:require [clojure.string :as str]
+            [clojure.test :refer [deftest is testing]]
+            [worldofcake.laylagen.core :as generator]
+            [worldofcake.laylagen.targets :as targets]))
 
 (def base-config
   {:generator-version 1
@@ -62,7 +64,40 @@
                                :mapping :logarithmic :label "Rate" :colour "0x40C0FF"}})
         result (generator/parse-and-generate "[rate/knob]" config)]
     (is (re-find #"0.050000, 4.000000, 2.000000" (get-in result [:files "generated/test/CompositionGenerated.hx"])))
-    (is (re-find #"\"logarithmic\"" (get-in result [:files "generated/test/CompositionGenerated.hx"])))))
+    (is (re-find #"\"logarithmic\"" (get-in result [:files "generated/test/CompositionGenerated.hx"])))
+    (testing "the harness gets each knob's scale"
+      (is (re-find #"scales.set\(\d+, new worldofcake.curve.KnobScale\(0.050000, 4.000000, \"logarithmic\"\)\)"
+                   (get-in result [:files "generated/test/ControlIdsGenerated.hx"]))))
+    (testing "native metadata says the knob is curved and where it starts; no native mapping maths"
+      (let [header (get-in result [:native-files "worldofcake/generated/test/TestControlMetadataGenerated.h"])]
+        ;; log(2/0.05) / log(4/0.05)
+        (is (re-find #"kRate\{\d+, 0.050000, 4.000000, 2.000000, 0.841820, " header))
+        (is (re-find #"\"linear\", true, " header))
+        (is (not (re-find #"normalize|std::pow|std::log" header)))))))
+
+(deftest knob-curve-expressions
+  (let [knob {:kind :knob :minimum 0.0 :maximum 10.0 :default 1.0 :label "Drive"}
+        generate (fn [spec] (generator/parse-and-generate "[drive/knob]" (assoc base-config :components {"drive" spec})))]
+    (testing "a :curve knob passes its expression to Haxe and is curved natively"
+      (let [result (generate (assoc knob :curve "pow(x, 2)" :default-position 0.3))]
+        (is (re-find #"\"pow\(x, 2\)\"" (get-in result [:files "generated/test/CompositionGenerated.hx"])))
+        (is (re-find #"KnobScale\(0.000000, 10.000000, \"pow\(x, 2\)\"\)" (get-in result [:files "generated/test/ControlIdsGenerated.hx"])))
+        (is (re-find #"kDrive\{\d+, 0.000000, 10.000000, 1.000000, 0.300000, .*\"linear\", true, "
+                     (get-in result [:native-files "worldofcake/generated/test/TestControlMetadataGenerated.h"])))))
+    (testing "linear knobs are not curved; their start follows from :default"
+      (is (re-find #"kDrive\{\d+, 0.000000, 10.000000, 1.000000, 0.100000, .*\"linear\", false, "
+                   (get-in (generate knob) [:native-files "worldofcake/generated/test/TestControlMetadataGenerated.h"]))))
+    (testing "mistakes are reported"
+      (is (thrown-with-msg? clojure.lang.ExceptionInfo #"needs :default-position"
+                            (generate (assoc knob :curve "pow(x, 2)"))))
+      (is (thrown-with-msg? clojure.lang.ExceptionInfo #"can't both be given"
+                            (generate (assoc knob :curve "x" :default-position 0 :mapping :linear))))
+      (is (thrown-with-msg? clojure.lang.ExceptionInfo #"needs 0 < :minimum < :maximum"
+                            (generate (assoc knob :mapping :logarithmic))))
+      (is (thrown-with-msg? clojure.lang.ExceptionInfo #":mapping must be"
+                            (generate (assoc knob :mapping :exponential))))
+      (is (thrown-with-msg? clojure.lang.ExceptionInfo #":default-position must be"
+                            (generate (assoc knob :curve "x" :default-position 2)))))))
 
 (deftest quoted-ids-and-safe-symbols
   (is (= "multi_word_label" (generator/safe-symbol "Multi Word Label")))
@@ -130,6 +165,108 @@
     (is (re-find #"constexpr std::size_t kLaneCount = 4" (get-in result [:native-files "worldofcake/generated/timeslider/TimesliderControlMetadataGenerated.h"])))
     (is (re-find #"buildControls" composition))
     (is (not (re-find #"import timeslider.TimeSliderView" tracks)) "the model side has no UI imports")))
+
+(deftest curve-buttons
+  (testing "a lane's curve button: built with the panel size, listed per lane, in native metadata and layout"
+    (let [layout (str/replace timeslider-layout #"cc(\d)track/timeslidertrack\(440\)"
+                              "cc$1track/timeslidertrack(414) cc$1curve/curvebutton(26)")
+          config (reduce (fn [c n]
+                           (-> c
+                               (assoc-in [:components (str "cc" n "curve")]
+                                         {:kind :curve-button :opens "curveeditor" :label (str "Lane " n " curve") :colour "0xD4473D"
+                                          :tooltip "Edit the curve"})
+                               (assoc-in [:components (str "cc" n "track") :curve-control] (str "cc" n "curve"))))
+                         (targets/with-popup-library timeslider-config "core/popups") (range 1 5))
+          result (generator/parse-and-generate layout config)
+          composition (get-in result [:files "generated/timeslider/TimeSliderCompositionGenerated.hx"])
+          tracks (get-in result [:files "generated/timeslider/TimeSliderTracksGenerated.hx"])
+          metadata (get-in result [:native-files "worldofcake/generated/timeslider/TimesliderControlMetadataGenerated.h"])
+          juce-layout (get-in result [:native-files "worldofcake/generated/juce/timeslider/LayoutGenerated.h"])]
+      (is (re-find #"new CurveButton\(\s*ControlIds.CC1CURVE," composition))
+      (is (re-find #"new PanelPoint\(TimeSliderLayoutGenerated.PANEL_WIDTH, TimeSliderLayoutGenerated.PANEL_HEIGHT\),\s*Popups.CURVEEDITOR" composition))
+      (is (re-find #"private typedef Popups = TimeSliderPopupsGenerated;" composition))
+      (is (re-find #"import worldofcake.ui.CurveButton;" composition))
+      (is (re-find #"CURVE_UIDS\(default, never\):Array<Int> = \[ControlIds.CC1CURVE, ControlIds.CC2CURVE, ControlIds.CC3CURVE, ControlIds.CC4CURVE\]" tracks))
+      (is (re-find #"inline constexpr CurveButton kCc1curve\{2, \"Lane 1 curve\", \"Edit the curve\", 0xD4473D, &kCurveeditorPopup\};" metadata))
+      (is (re-find #"\{&kCc1track, nullptr, nullptr, nullptr, &kCc1curve\}" metadata))
+      (is (re-find #"struct LaneRegions \{ juce::Rectangle<double> track, label, channel, cc, curve; \};" juce-layout))
+      (is (re-find #"\{kCc1track, juce::Rectangle<double>\{\}, juce::Rectangle<double>\{\}, juce::Rectangle<double>\{\}, kCc1curve\}" juce-layout)))))
+
+;; ---- Pop-ups (docs/POPUPS.md) ----
+
+(def curve-layout
+  (str/replace timeslider-layout #"cc(\d)track/timeslidertrack\(440\)"
+               "cc$1track/timeslidertrack(414) cc$1curve/curvebutton(26)"))
+
+(defn curve-config
+  "The TimeSlider test config with a curve button per lane opening `page`, and the core library."
+  ([] (curve-config "curveeditor"))
+  ([page]
+   (reduce (fn [c n]
+             (-> c
+                 (assoc-in [:components (str "cc" n "curve")] {:kind :curve-button :opens page :colour "0xD4473D"})
+                 (assoc-in [:components (str "cc" n "track") :curve-control] (str "cc" n "curve"))))
+           (targets/with-popup-library timeslider-config "core/popups") (range 1 5))))
+
+(defn- errors-of [f]
+  (try (f) nil (catch clojure.lang.ExceptionInfo e (str/join "\n" (:errors (ex-data e))))))
+
+(deftest library-popups
+  (testing "the core curve editor page becomes a PopupLayout (Haxe) and a popup::Layout (C++), once"
+    (let [result (generator/parse-and-generate curve-layout (curve-config))
+          popups (get-in result [:files "generated/timeslider/TimeSliderPopupsGenerated.hx"])
+          metadata (get-in result [:native-files "worldofcake/generated/timeslider/TimesliderControlMetadataGenerated.h"])
+          [popup] (generator/resolve-popups (:components (curve-config)) {} (curve-config))
+          part (into {} (map (juxt :kind identity) (:parts popup)))]
+      (is (= 1 (count (re-seq #"new PopupLayout" popups))))
+      (is (re-find #"CURVEEDITOR\(default, never\):PopupLayout = new PopupLayout\(\"curveeditor\", \"curve-editor\", 400.000000, 332.000000" popups))
+      (is (re-find #"new PopupPart\(\"graph\", \"curve-graph\", 12.000000, 40.000000, 220.000000, 220.000000\)" popups))
+      (is (re-find #"#include \"WorldOfCakePopupLayout.h\"" metadata))
+      (is (re-find #"inline constexpr popup::Layout kCurveeditorPopup\{\"curveeditor\", \"curve-editor\", \"popup\", 400.000000, 332.000000, kCurveeditorPopupParts, 6\};" metadata))
+      (is (< (str/index-of metadata "kCurveeditorPopup{") (str/index-of metadata "kCc1curve{")))
+      ;; The graph is square, beside the presets, under the title row.
+      (is (= [12.0 40.0 220.0 220.0] (mapv (part :curve-graph) [:x :y :width :height])))
+      (is (= [244.0 40.0 144.0] (mapv (part :curve-presets) [:x :y :width])))
+      (is (= [368.0 12.0 20.0 20.0] (mapv (part :close-box) [:x :y :width :height])))))
+  (testing "an app with no pop-up openers gets no pop-ups"
+    (let [result (generator/parse-and-generate timeslider-layout (targets/with-popup-library timeslider-config "core/popups"))]
+      (is (nil? (get-in result [:files "generated/timeslider/TimeSliderPopupsGenerated.hx"])))
+      (is (not (re-find #"Popups" (get-in result [:files "generated/timeslider/TimeSliderCompositionGenerated.hx"])))))))
+
+(deftest app-pages-and-overrides
+  (testing "the first page is the panel; an app page replaces the library's; app :pages merge over the library's"
+    (let [layout (str "{main: " curve-layout
+                      " curveeditor: [<title/popuptitle close/closebox(1/8)> graph/curvegraph(4) presets/curvepresets formula/curveformula message/popupmessage]}")
+          config (assoc-in (curve-config) [:pages "curveeditor" :geometry :panel-width] 300.0)
+          result (generator/parse-and-generate layout config)
+          popups (get-in result [:files "generated/timeslider/TimeSliderPopupsGenerated.hx"])]
+      (is (re-find #"new PopupLayout\(\"curveeditor\", \"curve-editor\", 300.000000, 332.000000" popups))
+      (is (re-find #"new PopupPart\(\"graph\", \"curve-graph\", 12.000000" popups))
+      (is (re-find #"ControlIds.CC1CURVE" (get-in result [:files "generated/timeslider/TimeSliderCompositionGenerated.hx"]))))))
+
+(deftest popup-checks
+  (testing "openers, pages and parts are checked"
+    (is (re-find #"cc1curve\": a :curve-button needs :opens"
+                 (errors-of #(generator/parse-and-generate curve-layout (update-in (curve-config) [:components "cc1curve"] dissoc :opens)))))
+    (is (re-find #"cc1curve\": no Layla page \"nosuch\""
+                 (errors-of #(generator/parse-and-generate curve-layout (curve-config "nosuch")))))
+    (is (re-find #"a :button can't open a pop-up"
+                 (errors-of #(generator/parse-and-generate curve-layout (assoc-in (curve-config) [:components "reset" :opens] "curveeditor")))))
+    (is (re-find #"opens \"curveeditor\", a :other, but needs a :curve-editor"
+                 (errors-of #(generator/parse-and-generate curve-layout (assoc-in (curve-config) [:pages "curveeditor" :kind] :other)))))
+    (is (re-find #"\(curve-editor\) needs a :curve-graph part"
+                 (errors-of #(generator/parse-and-generate curve-layout (assoc-in (curve-config) [:pages "curveeditor" :components "graph" :kind] :popup-title)))))
+    (is (re-find #"unused component configuration for \"extra\""
+                 (errors-of #(generator/parse-and-generate curve-layout (assoc-in (curve-config) [:pages "curveeditor" :components "extra"] {:kind :popup-title})))))
+    (is (re-find #"Pop-up page \"spare\" is not opened by any component"
+                 (errors-of #(generator/parse-and-generate (str "{main: " curve-layout " spare: [a b]}") (curve-config)))))))
+
+(deftest model-only-targets-get-popups
+  (testing "Rack (model only) gets the pop-up layout with its own presentation"
+    (let [config (assoc-in (curve-config) [:pages "curveeditor" :presentation] :menu)
+          metadata (get-in (generator/generate-model config) [:native-files "worldofcake/generated/timeslider/TimesliderControlMetadataGenerated.h"])]
+      (is (re-find #"kCurveeditorPopup\{\"curveeditor\", \"curve-editor\", \"menu\"" metadata))
+      (is (re-find #"&kCurveeditorPopup\};" metadata)))))
 
 (def standard-panel-layout
   "<playarea/custom(600) [controltop/spacer(30) <redspeed/speedslider(3) greenspeed/speedslider(3) bluespeed/speedslider(3) speedend/spacer(2)>(150) controlmiddle/spacer(50) <channel/channelslider(12) channelend/spacer(1)>(30) controlbottom/spacer(340)](140)>")

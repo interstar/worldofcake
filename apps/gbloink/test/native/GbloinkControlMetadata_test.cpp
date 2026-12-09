@@ -11,12 +11,12 @@ int main()
     using namespace worldofcake::metadata;
 
     const auto& speed = gbloink::kRedspeed;
-    assert(std::strcmp(speed.mapping, "logarithmic") == 0);
+    // Logarithmic, so curved: hosts send positions and Haxe applies the curve.
+    assert(speed.curved);
     assert(std::strcmp(speed.unit, "units-per-second") == 0);
     assert(std::strcmp(speed.output, "midi-note") == 0);
-    for (double value : {speed.minimum, 20.0, speed.defaultValue, 500.0, speed.maximum}) {
-        const double normalized = gbloink::normalize(speed, value);
-        const double restored = gbloink::denormalize(speed, normalized);
-        assert(std::abs(restored - value) < 1e-9);
-    }
+    // Where the knob starts: log(default / min) / log(max / min), to the 6 places generated.
+    const double expected = std::log(speed.defaultValue / speed.minimum) / std::log(speed.maximum / speed.minimum);
+    assert(std::abs(speed.defaultPosition - expected) < 1e-6);
+    assert(!gbloink::kRedvelocity.curved);
 }

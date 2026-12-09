@@ -6,6 +6,8 @@ import haxe.Json;
 import worldofcake.ISequencerControl;
 import worldofcake.SequencerCore;
 import worldofcake.LocalPoint;
+import worldofcake.curve.ICurveSource;
+import worldofcake.curve.LiveCurve;
 
 /**
     One lane. The model knows nothing about where a lane is drawn: its position is a value
@@ -65,21 +67,34 @@ class TimeSlider {
     }
 }
 
-class TimeSliderSequencer extends SequencerCore implements ISequencerControl {
+class TimeSliderSequencer extends SequencerCore implements ISequencerControl implements ICurveSource {
     public static inline var RESET_UID:Int = TimeSliderControlIdsGenerated.RESET;
     public static inline var PAUSE_UID:Int = TimeSliderControlIdsGenerated.PAUSE;
-    /** Version of `exportStateJson`. v5 stores lane values 0..1; older versions stored panel pixels. */
-    public static inline var STATE_VERSION:Int = 5;
+    /**
+        Version of `exportStateJson`. v6 adds each lane's curve; v5 stores lane values 0..1; older
+        versions stored panel pixels.
+    **/
+    public static inline var STATE_VERSION:Int = 6;
+    /** The first version with lane values 0..1 and the current field names. */
+    static inline var UNIT_VALUES_VERSION:Int = 5;
 
     /** Control IDs of a lane's track, MIDI channel selector, CC number selector and label field. */
     public static inline function trackUid(lane:Int):Int return TimeSliderTracksGenerated.TRACK_UIDS[lane];
     public static inline function channelUid(lane:Int):Int return TimeSliderTracksGenerated.CHANNEL_UIDS[lane];
     public static inline function ccUid(lane:Int):Int return TimeSliderTracksGenerated.CC_UIDS[lane];
     public static inline function labelUid(lane:Int):Int return TimeSliderTracksGenerated.LABEL_UIDS[lane];
+    /** Control ID of a lane's curve button; its curve arrives as text (`textSubmitted`). */
+    public static inline function curveUid(lane:Int):Int return TimeSliderTracksGenerated.CURVE_UIDS[lane];
 
     private var sliders:Array<TimeSlider>;
     /** User's name for what each lane controls (saved with the state). */
     private var labels:Array<String>;
+    /**
+        How each lane's value becomes its output: the lane's value is where it is (0 bottom .. 1
+        top); its output is the curve at that value. Live: a mistyped curve keeps the old one
+        playing. Saved with the state.
+    **/
+    private var curves:Array<LiveCurve>;
     private var slowTravelTime:Float;
     private var fastTravelTime:Float;
 
@@ -91,6 +106,7 @@ class TimeSliderSequencer extends SequencerCore implements ISequencerControl {
         this.fastTravelTime = fastTravelTime == null ? TimeSliderTracksGenerated.MAXIMUM_TRAVEL_TIME : fastTravelTime;
         sliders = buildSliders();
         labels = [for (_ in sliders) ""];
+        curves = [for (_ in sliders) new LiveCurve()];
         // One control output per lane, in lane order; each carries its CC number and MIDI channel.
         declareControlOutputs(TimeSliderControlIdsGenerated.controlOutputs());
         publishTrackValues();
@@ -100,7 +116,7 @@ class TimeSliderSequencer extends SequencerCore implements ISequencerControl {
         return TimeSliderTracksGenerated.buildTracks(slowTravelTime, fastTravelTime);
     }
 
-    /** Resets the lanes' values and motion. Their labels, channels and CC numbers are kept. */
+    /** Resets the lanes' values and motion. Their labels, curves, channels and CC numbers are kept. */
     public function reset():Void {
         resetTransport();
         sliders = buildSliders();
@@ -142,9 +158,55 @@ class TimeSliderSequencer extends SequencerCore implements ISequencerControl {
         dirty = true;
     }
 
-    /** Each lane's value is its control output. */
+    /** The curve text a lane is using (what is saved); "x" when straight. */
+    public function getCurveText(index:Int):String {
+        return index < 0 || index >= curves.length ? "x" : curves[index].text;
+    }
+
+    /** The curve text last submitted for a lane, valid or not: what its editor should show. */
+    public function getCurveDraft(index:Int):String {
+        return index < 0 || index >= curves.length ? "x" : curves[index].draftText;
+    }
+
+    /** What is wrong with a lane's draft curve, or null when the draft is the curve in use. */
+    public function getCurveError(index:Int):Null<String> {
+        if (index < 0 || index >= curves.length || curves[index].error == null) return null;
+        return curves[index].error.message;
+    }
+
+    /** A lane's curve, for views that draw it. Don't change it here: use `setCurveText`. */
+    public function getCurve(index:Int):Null<LiveCurve> {
+        return index < 0 || index >= curves.length ? null : curves[index];
+    }
+
+    /**
+        Changes a lane's curve. Empty text is the straight curve (`x`). Text with a mistake keeps
+        the lane's previous curve in use (so the music carries on) and returns the error, which
+        `getCurveError` also gives until the text is fixed.
+    **/
+    public function setCurveText(index:Int, text:String):Null<String> {
+        if (index < 0 || index >= curves.length) return null;
+        var error = curves[index].setText(text);
+        publishTrackValues();
+        dirty = true;
+        return error == null ? null : error.message;
+    }
+
+    /** The curve behind a lane's curve button (`curveUid`), with the lane's value as its input. */
+    public function curveState(uid:Int):Null<CurveState> {
+        var lane = TimeSliderTracksGenerated.CURVE_UIDS.indexOf(uid);
+        if (lane < 0 || lane >= curves.length) return null;
+        return {text: getCurveText(lane), draft: getCurveDraft(lane), error: getCurveError(lane), input: sliders[lane].value};
+    }
+
+    /** A lane's output (0..1): its value through its curve. */
+    public function laneOutput(index:Int):Float {
+        return index < 0 || index >= sliders.length ? 0.0 : curves[index].map(sliders[index].value);
+    }
+
+    /** Each lane's value through its curve is its control output. */
     function publishTrackValues():Void {
-        for (i in 0...sliders.length) setControlOutput(i, sliders[i].value);
+        for (i in 0...sliders.length) setControlOutput(i, laneOutput(i));
     }
 
     override function advanceModel(delta:Float):Bool {
@@ -173,7 +235,8 @@ class TimeSliderSequencer extends SequencerCore implements ISequencerControl {
                 moving: sliders[i].moving,
                 channel: getChannel(i),
                 ccNumber: getCcNumber(i),
-                label: getLabel(i)
+                label: getLabel(i),
+                curve: getCurveText(i)
             }]
         });
     }
@@ -181,7 +244,8 @@ class TimeSliderSequencer extends SequencerCore implements ISequencerControl {
     /**
         Restore `exportStateJson`. A state with more lanes than this target has keeps the first
         ones; with fewer, the remaining lanes keep their defaults. States from before v5 stored
-        pixel positions in their own panel and are converted.
+        pixel positions in their own panel and are converted; states from before v6 have no curves,
+        so their lanes are straight.
     **/
     public function importStateJson(json:String):Void {
         if (json == null || json == "") {
@@ -196,20 +260,21 @@ class TimeSliderSequencer extends SequencerCore implements ISequencerControl {
             if (version < 1) return;
             currentTime = number(o, "currentTime", 0);
             paused = Reflect.field(o, "paused") == true;
-            var slow = number(o, version >= STATE_VERSION ? "slowTravelTime" : "minSpeed", slowTravelTime);
-            var fast = number(o, version >= STATE_VERSION ? "fastTravelTime" : "maxSpeed", fastTravelTime);
+            var slow = number(o, version >= UNIT_VALUES_VERSION ? "slowTravelTime" : "minSpeed", slowTravelTime);
+            var fast = number(o, version >= UNIT_VALUES_VERSION ? "fastTravelTime" : "maxSpeed", fastTravelTime);
             if (fast >= 0.01 && slow > fast) {
                 slowTravelTime = slow;
                 fastTravelTime = fast;
             }
             events = [];
             sliders = buildSliders();
-            var saved:Array<Dynamic> = Reflect.field(o, version >= STATE_VERSION ? "lanes" : "sliders");
+            curves = [for (_ in sliders) new LiveCurve()];
+            var saved:Array<Dynamic> = Reflect.field(o, version >= UNIT_VALUES_VERSION ? "lanes" : "sliders");
             if (saved != null) {
                 for (i in 0...Std.int(Math.min(saved.length, sliders.length))) {
                     var e:Dynamic = saved[i];
                     var lane = sliders[i];
-                    if (version >= STATE_VERSION) {
+                    if (version >= UNIT_VALUES_VERSION) {
                         lane.value = clamp01(number(e, "value", lane.value));
                         lane.target = clamp01(number(e, "target", lane.value));
                         lane.speed = number(e, "speed", 0);
@@ -225,6 +290,8 @@ class TimeSliderSequencer extends SequencerCore implements ISequencerControl {
                     if (Reflect.hasField(e, "channel")) setChannel(i, number(e, "channel", 1));
                     if (Reflect.hasField(e, "ccNumber")) setCcNumber(i, number(e, "ccNumber", 0));
                     if (Reflect.hasField(e, "label")) setLabel(i, Std.string(Reflect.field(e, "label")));
+                    // A curve that doesn't parse (e.g. saved by a newer version) leaves the lane straight.
+                    if (Reflect.hasField(e, "curve")) curves[i].setText(Std.string(Reflect.field(e, "curve")));
                 }
             }
             publishTrackValues();
@@ -259,6 +326,8 @@ class TimeSliderSequencer extends SequencerCore implements ISequencerControl {
     public function textSubmitted(uid:Int, text:String):Void {
         var lane = TimeSliderTracksGenerated.LABEL_UIDS.indexOf(uid);
         if (lane >= 0) setLabel(lane, text);
+        lane = TimeSliderTracksGenerated.CURVE_UIDS.indexOf(uid);
+        if (lane >= 0) setCurveText(lane, text);
     }
     public function newValue(uid:Int, value:Float):Void {
         if (applyLifecycleValue(uid, value)) return;

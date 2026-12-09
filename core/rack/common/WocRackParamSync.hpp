@@ -16,29 +16,6 @@ namespace worldofcake
             }
         }
 
-        /**
-            syncControlValue for a knob whose 0..1 Rack position must be converted
-            to model units first, e.g. by a generated logarithmic denormalize().
-
-            process() runs once per sample, and that conversion (a mapping-name
-            strcmp plus std::pow) is expensive enough to dominate a module's CPU
-            meter when done every sample. So compare the raw position first and
-            convert only when the knob has moved. The converted value still goes
-            through syncControlValue, so the model receives exactly what it would
-            without this cache. lastPosition starts outside 0..1 (e.g. -1) so the
-            first call always converts.
-        */
-        template <typename Convert, typename LastValue, typename SendValue>
-        inline void syncConvertedControlValue(float position, float& lastPosition, const Convert& convert,
-                                              LastValue& lastValue, double epsilon, int controlId,
-                                              const SendValue& sendValue)
-        {
-            if (position == lastPosition)
-                return;
-            lastPosition = position;
-            syncControlValue(convert(position), lastValue, epsilon, controlId, sendValue);
-        }
-
         template <typename LastValue, typename SendValue>
         inline void syncControlValueExact(int value, LastValue& lastValue, int controlId, const SendValue& sendValue)
         {

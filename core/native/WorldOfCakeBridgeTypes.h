@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <stdexcept>
 #include <string>
@@ -117,6 +118,17 @@ namespace worldofcake
 {
     namespace bridge
     {
+        /** Points sampled along a curve (worldofcake.curve.Curve), x = 0 .. 1, for hosts to draw it. */
+        constexpr std::size_t kCurveSamples = 65;
+        using CurveSamples = std::array<float, kCurveSamples>;
+
+        /** A ready-made curve the curve editors offer (worldofcake.curve.CurveEditorModel.PRESETS). */
+        struct CurvePreset
+        {
+            std::string name;
+            std::string text;
+        };
+
         enum class CommandKind : std::uint8_t
         {
             playAreaClick,
@@ -127,7 +139,9 @@ namespace worldofcake
             // Lifecycle commands every sequencer understands; no app control ID needed.
             setPaused,
             setMuted,
-            reset
+            reset,
+            // A curved knob's raw position (0..1, in `value`); the harness's KnobScale makes it a value.
+            setKnobPosition
         };
 
         struct ControlCommand
@@ -160,6 +174,18 @@ namespace worldofcake
         inline ControlCommand resetCommand() noexcept
         {
             return lifecycleCommand(CommandKind::reset);
+        }
+        /**
+            A curved knob's position (0..1). Hosts send positions for knobs whose metadata says
+            `curved`; the Haxe harness maps them to values, so no curve maths lives in C++.
+        */
+        inline ControlCommand knobPositionCommand(int controlId, double position) noexcept
+        {
+            ControlCommand command;
+            command.kind = CommandKind::setKnobPosition;
+            command.controlId = controlId;
+            command.value = position;
+            return command;
         }
 
         struct PreparedEvent

@@ -56,10 +56,8 @@ struct KDiagram : Module
     std::uint64_t hostSequence = 1;
     static constexpr std::size_t kCursorCount = std::tuple_size<decltype(worldofcake::bridge::KDiagramVisualSnapshot::cursors)>::value;
     std::array<float, kCursorCount> pitchV{};
-    std::array<float, kCursorCount> lastSpeed = [] { std::array<float, kCursorCount> values{}; values.fill(-1.f); return values; }();
     float lastReset = 0, lastL = 0, lastR = 0;
-    float lastNoteLength = -1;
-    // Raw 0..1 knob positions last converted; -1 forces the first conversion.
+    // Curved knobs' 0..1 positions last sent (the Haxe harness maps them); -1 forces the first send.
     std::array<float, kCursorCount> lastSpeedPosition = [] { std::array<float, kCursorCount> values{}; values.fill(-1.f); return values; }();
     float lastNoteLengthPosition = -1;
     int lastTerminus = -1;
@@ -75,6 +73,8 @@ struct KDiagram : Module
     void process(const ProcessArgs&) override;
     void click(float, float);
     void send(int, double);
+    /** A curved knob's position (0..1); the Haxe harness turns it into a value. */
+    void sendKnobPosition(int, double);
 };
 struct KDiagramWidget : ModuleWidget
 {

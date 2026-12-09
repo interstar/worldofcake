@@ -20,12 +20,14 @@ class WebPanelView {
     public var background:Int = 0xF1EFEA;
     /** Interactive components in hit-test order (the composition's list, plus any the view adds). */
     public var components:Array<IComponent> = [];
-    /** Set by the host: opens a real text field over a `TextInput`. */
-    public var textEditor:TextInput->Void;
+    /** Set by the host: opens a real text field over a `TextInput` (or other editable text). */
+    public var textEditor:ITextEditable->Void;
 
     var widgets:Array<IWidget> = [];
     var playArea:PlayArea;
     var displays:Array<IDisplayWidget> = [];
+    /** Popups (e.g. a curve editor), drawn over everything, in the order they opened. */
+    var overlays:Array<IWidget> = [];
 
     public function new(panelWidth:Float, panelHeight:Float) {
         this.panelWidth = panelWidth;
@@ -35,6 +37,7 @@ class WebPanelView {
     public function addChild(widget:IWidget):Void {
         widgets.push(widget);
         if (Std.isOfType(widget, TextInput)) (cast widget : TextInput).view = this;
+        if (Std.isOfType(widget, CurveButton)) (cast widget : CurveButton).view = this;
     }
 
     public function addValueControl(control:IValueWidget):Void {
@@ -54,9 +57,16 @@ class WebPanelView {
         addChild(display);
     }
 
-    public function editText(input:TextInput):Void {
+    public function editText(input:ITextEditable):Void {
         if (textEditor != null) textEditor(input);
     }
+
+    /** Shows `widget` over the whole panel until `removeOverlay`. Its owner routes the input to it. */
+    public function addOverlay(widget:IWidget):Void {
+        if (overlays.indexOf(widget) < 0) overlays.push(widget);
+    }
+
+    public function removeOverlay(widget:IWidget):Void overlays.remove(widget);
 
     /** Model-owned value shown by a value control, or null to keep the control's own. */
     function modelValue(uid:Int):Null<Float> return null;
@@ -92,5 +102,6 @@ class WebPanelView {
             }
         }
         if (snapshot != null) drawOverlay(ctx, snapshot);
+        for (overlay in overlays) overlay.draw(ctx);
     }
 }

@@ -9,7 +9,7 @@ class GbloinkHarness extends SequencerHarness {
     var instance:Gbloink;
     public function new(width:Float, height:Float, seed:Int) {
         var model = new Gbloink(new LocalPoint(width, height), new SeededRandomSource(seed));
-        super(model);
+        super(model, generated.gbloink.GbloinkControlIdsGenerated.knobScales());
         instance = model;
     }
     override public function destroy():Void { super.destroy(); instance = null; }

@@ -14,6 +14,8 @@ namespace worldofcake
             double y = 0.0;
             int colour = 0;
             double speed = 0.0;
+            // Where the cursor's speed knob is turned to (0..1), from the knob's curve in Haxe.
+            double speedPosition = 0.0;
         };
 
         struct TileLandControlSnapshot

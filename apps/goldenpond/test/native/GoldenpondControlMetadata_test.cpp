@@ -13,8 +13,9 @@ int main()
     const auto& velocity = goldenpond::kVelocity0;
     assert(std::strcmp(velocity.unit, "midi-velocity") == 0);
     assert(std::strcmp(velocity.output, "midi-note") == 0);
-    assert(std::abs(goldenpond::normalize(velocity, velocity.minimum)) < 1e-12);
-    assert(std::abs(goldenpond::normalize(velocity, velocity.maximum) - 1.0) < 1e-12);
+    // Linear: hosts work in values; its start position follows from the default value.
+    assert(!velocity.curved);
+    assert(std::abs(velocity.defaultPosition - (velocity.defaultValue - velocity.minimum) / (velocity.maximum - velocity.minimum)) < 1e-6);
     assert(goldenpond::kKeyselect.choiceCount == 12);
     assert(goldenpond::kKeyselect.choices[goldenpond::kKeyselect.defaultIndex].value == 0.0);
 }

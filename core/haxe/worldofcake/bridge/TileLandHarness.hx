@@ -5,7 +5,7 @@ import worldofcake.LocalPoint;
 /** One TileLand model owned by one native runner. */
 class TileLandHarness extends SequencerHarness {
  var inst:TileLandSequencer;
- public function new(seed:Int) { var model = new TileLandSequencer(new worldofcake.SeededRandomSource(seed)); super(model); inst = model; }
+ public function new(seed:Int) { var model = new TileLandSequencer(new worldofcake.SeededRandomSource(seed)); super(model, generated.tileland.TileLandControlIdsGenerated.knobScales()); inst = model; }
  override public function destroy():Void { super.destroy(); inst = null; }
  public function discardPendingEvents():Void if(inst!=null)inst.events=[];
  public function click(x:Float,y:Float):Void if(inst!=null)inst.mouseDown(TileLandSequencer.PLAY_AREA_UID,new LocalPoint(x,y));

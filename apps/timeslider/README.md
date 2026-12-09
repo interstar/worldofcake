@@ -10,6 +10,11 @@ the desktop panel; `juce.edn` inherits it, so the VST is the OpenFL panel. `rack
 own the Rack panel with 4 lanes and `:generate-views false`: the generator writes the model code,
 the panel SVG (text outlined to paths) and the widget positions.
 
+Each lane has a curve: its output is its value through the curve (text in `x`, e.g. `1 - x`,
+`pow(x, 2)` or `interp((0,0) (0.5,0.8) (1,1))`; empty is straight). The curve button under each
+lane opens the curve editor (OpenFL, VST, web; Rack: click the curve strip or right-click the lane).
+A formula with a mistake keeps the last good curve playing. Curves are saved with the state (v6).
+
 The model never sees a layout: it takes its lane count, track IDs and colours from the generated
 `TimeSliderTracksGenerated`. Persisted state stores lanes by index, so a patch saved with more
 lanes than a target has keeps its first lanes.

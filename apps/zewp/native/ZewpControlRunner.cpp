@@ -89,6 +89,7 @@ namespace worldofcake::bridge
         v.paused = harness->paused();
         v.population = harness->population();
         v.speedMultiplier = harness->speedMultiplier();
+        v.speedPosition = harness->knobPosition(ControlIds::kSpeed, v.speedMultiplier);
         for (int i = 0, n = harness->count(); i < n; ++i) {
             ZewpAgentSnapshot a;
             a.x = harness->x(i);

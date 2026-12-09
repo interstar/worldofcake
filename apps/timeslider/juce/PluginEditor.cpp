@@ -68,6 +68,12 @@ TimeSliderAudioProcessorEditor::TimeSliderAudioProcessorEditor(TimeSliderAudioPr
                 sendValue(select.controlId, select.choices[static_cast<std::size_t>(index)].value);
         };
         addAndMakeVisible(ccSelects[i]);
+
+        auto& curve = curveButtons[i];
+        curve.setCurveColour(host::rgb(lane.curve->colour));
+        curve.setTooltip(host::tooltipFor(lane.curve->tooltip, lane.curve->label));
+        curve.onClick = [this, i] { openCurveEditor(i); };
+        addAndMakeVisible(curve);
     }
 
     // Pause displays the model's flag and asks the model to flip it; it holds no state of its own.
@@ -89,6 +95,7 @@ TimeSliderAudioProcessorEditor::TimeSliderAudioProcessorEditor(TimeSliderAudioPr
 TimeSliderAudioProcessorEditor::~TimeSliderAudioProcessorEditor()
 {
     stopTimer();
+    closeCurveEditor();
     for (auto& label : labels) {
         label.onReturnKey = {};
         label.onFocusLostCallback = {};
@@ -119,6 +126,52 @@ void TimeSliderAudioProcessorEditor::sendText(int controlId, const juce::String&
     processor.enqueue(command);
 }
 
+worldofcake::jucehost::CurveView TimeSliderAudioProcessorEditor::curveView(std::size_t lane) const
+{
+    worldofcake::jucehost::CurveView view;
+    if (lane < snap.sliders.size()) {
+        const auto& s = snap.sliders[lane];
+        view.text = s.curveText;
+        view.draft = s.curveDraft;
+        view.error = s.curveError;
+        view.input = s.value;
+    }
+    if (lane < snap.curves.size())
+        view.samples = snap.curves[lane];
+    else
+        for (std::size_t j = 0; j < view.samples.size(); ++j)
+            view.samples[j] = static_cast<float>(j) / static_cast<float>(view.samples.size() - 1);
+    return view;
+}
+
+void TimeSliderAudioProcessorEditor::openCurveEditor(std::size_t lane)
+{
+    closeCurveEditor();
+    const auto& curve = *metadata::kLanes[lane].curve;
+    auto panel = std::make_unique<host::CurveEditorPanel>(*curve.popup, curve.label, host::rgb(curve.colour), snap.curvePresets);
+    const int controlId = curve.controlId;
+    juce::Component::SafePointer<TimeSliderAudioProcessorEditor> self(this);
+    panel->onSubmit = [self, controlId](const juce::String& text) {
+        if (self != nullptr)
+            self->sendText(controlId, text);
+    };
+    panel->update(curveView(lane));
+    curveEditor = panel.get();
+    curveEditorLane = lane;
+    curveButtons[lane].setToggleState(true, juce::dontSendNotification);
+    juce::CallOutBox::launchAsynchronously(std::move(panel), curveButtons[lane].getBounds(), this);
+}
+
+void TimeSliderAudioProcessorEditor::closeCurveEditor()
+{
+    if (curveEditor == nullptr)
+        return;
+    curveEditor->onSubmit = {};
+    if (auto* box = curveEditor->findParentComponentOfClass<juce::CallOutBox>())
+        box->dismiss();
+    curveEditor = nullptr;
+}
+
 void TimeSliderAudioProcessorEditor::resized()
 {
     const auto map = panelMapper();
@@ -127,6 +180,7 @@ void TimeSliderAudioProcessorEditor::resized()
         labels[i].setBounds(host::textFieldBounds(host::panelRegion(map, regions.label)));
         channelSelects[i].setBounds(host::panelRegion(map, regions.channel).toNearestInt());
         ccSelects[i].setBounds(host::panelRegion(map, regions.cc).toNearestInt());
+        curveButtons[i].setBounds(host::panelRegion(map, regions.curve).toNearestInt());
     }
     reset.setBounds(host::panelRegion(map, layout::kReset).toNearestInt());
     pause.setBounds(host::panelRegion(map, layout::kPause).toNearestInt());
@@ -190,7 +244,15 @@ void TimeSliderAudioProcessorEditor::timerCallback()
         shownLabels[i].update(s.label, [this, i](const std::string& text) {
             labels[i].setText(juce::String::fromUTF8(text.c_str()), juce::dontSendNotification);
         });
+        shownCurves[i].update(s.curveText + '\n' + s.curveError, [this, i](const std::string&) {
+            curveButtons[i].setCurve(curveView(i));
+        });
     }
+    // The open editor follows its lane (the input marker moves); the callout deletes it when dismissed.
+    if (curveEditor != nullptr)
+        curveEditor->update(curveView(curveEditorLane));
+    for (std::size_t i = 0; i < kLanes; ++i)
+        curveButtons[i].setToggleState(curveEditor != nullptr && i == curveEditorLane, juce::dontSendNotification);
     shownPaused.update(snap.paused, [this](bool v) { pause.setToggleState(v, juce::dontSendNotification); });
     repaint();
 }

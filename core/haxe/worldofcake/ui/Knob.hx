@@ -8,6 +8,7 @@ import worldofcake.ISequencerControl;
 import worldofcake.LocalPoint;
 import worldofcake.PanelPoint;
 import worldofcake.WindowPoint;
+import worldofcake.curve.KnobScale;
 
 class Knob extends Sprite implements IValueControl {
     private var common:ComponentCommon;
@@ -17,20 +18,21 @@ class Knob extends Sprite implements IValueControl {
     private var min:Float;
     private var max:Float;
     private var value:Float;
-    private var mapping:String;
+    /** Position (0..1) to value, through the knob's curve. */
+    private var scale:KnobScale;
     private var dragStartY:Float;
     private var dragStartValue:Float;
 
     public function new(uid:Int, panelPos:PanelPoint, panelSize:PanelPoint, windowToPanelMapper:CoordinateMapper,
                         sequencer:ISequencerControl, min:Float, max:Float, defaultValue:Float, label:String, color:Int,
-                        mapping:String = "linear", showLabel:Bool = true) {
+                        curve:String = "linear", showLabel:Bool = true) {
         super();
         common = new ComponentCommon(uid, panelPos, panelSize, windowToPanelMapper,
             new LocalPoint(0, 0), new LocalPoint(panelSize.x, panelSize.y), sequencer);
         this.min = min;
         this.max = max;
         this.value = clamp(defaultValue);
-        this.mapping = mapping;
+        this.scale = new KnobScale(min, max, curve);
         this.label = label;
         this.showLabel = showLabel;
         this.color = color;
@@ -74,22 +76,12 @@ class Knob extends Sprite implements IValueControl {
 
     private function clamp(v:Float):Float return Math.max(min, Math.min(max, v));
 
-    private function usesLogarithmicMapping():Bool {
-        return mapping == "logarithmic" && min > 0.0 && max > min;
-    }
+    /** The knob's curve, e.g. to let the user edit it. */
+    public function getScale():KnobScale return scale;
 
-    private function valueToNormalized(v:Float):Float {
-        var clamped = clamp(v);
-        return usesLogarithmicMapping()
-            ? Math.log(clamped / min) / Math.log(max / min)
-            : (clamped - min) / (max - min);
-    }
+    private function valueToNormalized(v:Float):Float return scale.positionOf(clamp(v));
 
-    private function normalizedToValue(normalized:Float):Float {
-        return usesLogarithmicMapping()
-            ? min * Math.pow(max / min, normalized)
-            : min + normalized * (max - min);
-    }
+    private function normalizedToValue(normalized:Float):Float return scale.valueAt(normalized);
 
     public static inline var SWEEP_START:Float = 135;
     public static inline var SWEEP:Float = 270;

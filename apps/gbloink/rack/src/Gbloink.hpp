@@ -61,10 +61,8 @@ struct Gbloink : Module
     float pitchV[3] = {0.f, 0.f, 0.f};
     /** Held at the velocity of each ball's latest note-on, like the pitch CV. */
     float velocityV[3] = {0.f, 0.f, 0.f};
-    float lastSpeed[3] = {-1.f, -1.f, -1.f};
     float lastVelocity[3] = {-1.f, -1.f, -1.f};
-    float lastNoteLength = -1.f;
-    // Raw 0..1 knob positions last converted; -1 forces the first conversion.
+    // Curved knobs' 0..1 positions last sent (the Haxe harness maps them); -1 forces the first send.
     float lastSpeedPosition[3] = {-1.f, -1.f, -1.f};
     float lastNoteLengthPosition = -1.f;
     int lastScaleIdx = -1;
@@ -92,6 +90,8 @@ struct Gbloink : Module
   private:
     void syncPanelToRunner();
     void enqueueHostValue(int controlId, double value);
+    /** A curved knob's position (0..1); the Haxe harness turns it into a value. */
+    void enqueueKnobPosition(int controlId, double position);
 };
 
 struct GbloinkTrailSettings;

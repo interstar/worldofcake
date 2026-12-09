@@ -7,7 +7,7 @@ class GoldenpondHarness extends SequencerHarness {
     var instance:GoldenpondSequencer;
     public function new() {
         var model = new GoldenpondSequencer();
-        super(model);
+        super(model, generated.goldenpond.GoldenpondControlIdsGenerated.knobScales());
         instance = model;
     }
     override public function destroy():Void { super.destroy(); instance = null; }

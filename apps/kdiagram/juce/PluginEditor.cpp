@@ -35,12 +35,14 @@ KDiagramAudioProcessorEditor::KDiagramAudioProcessorEditor(KDiagramAudioProcesso
 
     for (std::size_t i = 0; i < speedKnobs.size(); ++i) {
         auto& knob = speedKnobs[i];
-        host::configureKnob(knob, *speedMetadata[i]);
-        knob.onValueChange = [this, &knob, i] { sendValue(ids::speedUid(static_cast<int>(i)), knob.getValue()); };
+        const auto* speed = speedMetadata[i];
+        host::configureKnob(knob, *speed);
+        // Curved knob: sends its position; the Haxe harness applies the curve.
+        knob.onValueChange = [this, &knob, speed] { processor.enqueueGuiCommand(host::knobCommand(*speed, knob.getValue())); };
         addAndMakeVisible(knob);
     }
     host::configureKnob(noteLength, metadata::kNote_length);
-    noteLength.onValueChange = [this] { sendValue(ids::kNoteLength, noteLength.getValue()); };
+    noteLength.onValueChange = [this] { processor.enqueueGuiCommand(host::knobCommand(metadata::kNote_length, noteLength.getValue())); };
     addAndMakeVisible(noteLength);
 
     cursorSelect.onChoose = [this](int index) { sendValue(ids::kCursorSelect, index); };
@@ -118,8 +120,8 @@ void KDiagramAudioProcessorEditor::timerCallback()
     snapshot = std::move(next);
     // Follow model changes only, so a pending user edit is never overwritten.
     for (std::size_t i = 0; i < speedKnobs.size(); ++i)
-        shownSpeeds[i].update(snapshot.cursors[i].speed, [this, i](double v) { speedKnobs[i].setValue(v, juce::dontSendNotification); });
-    shownNoteLength.update(snapshot.noteLength, [this](double v) { noteLength.setValue(v, juce::dontSendNotification); });
+        shownSpeeds[i].update(snapshot.cursors[i].speedPosition, [this, i](double v) { speedKnobs[i].setValue(v, juce::dontSendNotification); });
+    shownNoteLength.update(snapshot.noteLengthPosition, [this](double v) { noteLength.setValue(v, juce::dontSendNotification); });
     shownScale.update(snapshot.scaleIndex, [this](int v) { scaleSelect.setSelectedItemIndex(v, juce::dontSendNotification); });
     shownChannel.update(snapshot.cursors[0].channel, [this](int base) { channelSelect.setSelectedItemIndex(base - 1, juce::dontSendNotification); });
     shownPaused.update(snapshot.paused, [this](bool v) { pause.setToggleState(v, juce::dontSendNotification); });

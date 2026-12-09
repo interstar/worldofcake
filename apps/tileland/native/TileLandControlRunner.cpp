@@ -90,6 +90,7 @@ namespace worldofcake::bridge
             q.y = harness->cursorY(i);
             q.colour = harness->cursorColour(i);
             q.speed = harness->cursorSpeed(i);
+            q.speedPosition = harness->knobPosition(ControlIds::speedUid(i), q.speed);
         }
         return n;
     }

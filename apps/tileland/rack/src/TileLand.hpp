@@ -37,8 +37,8 @@ struct TileLand : Module
     std::unique_ptr<worldofcake::bridge::TileLandControlRunner> runner;
     std::atomic<std::uint64_t> guiSequence{1};
     std::uint64_t hostSequence = 1;
-    float cvV[6] = {}, lastSpeed[3] = {-1, -1, -1}, lastReset = 0;
-    // Raw 0..1 speed knob positions last converted; -1 forces the first conversion.
+    float cvV[6] = {}, lastReset = 0;
+    // Speed knobs' 0..1 positions last sent (the Haxe harness applies their curves); -1 forces the first send.
     float lastSpeedPosition[3] = {-1, -1, -1};
     int lastPause = -1;
     TileLand();
@@ -48,6 +48,8 @@ struct TileLand : Module
     void process(const ProcessArgs&) override;
     void playAreaClick(float, float);
     void send(int, double);
+    /** A curved knob's position (0..1); the Haxe harness turns it into a value. */
+    void sendKnobPosition(int, double);
 };
 struct TileLandWidget : ModuleWidget
 {

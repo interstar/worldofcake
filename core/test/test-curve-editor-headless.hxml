@@ -1,0 +1,4 @@
+-cp core/haxe
+-cp core/test/haxe
+-main test.TestCurveEditor
+--interp

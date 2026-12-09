@@ -93,6 +93,9 @@ namespace worldofcake
                     harness->reset();
                     onModelReset();
                     break;
+                case CommandKind::setKnobPosition:
+                    harness->setKnobPosition(command.controlId, command.value);
+                    break;
                 default:
                     applyAppCommand(command);
                     break;

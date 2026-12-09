@@ -251,8 +251,7 @@ Gbloink::Gbloink()
     config(NUM_PARAMS, NUM_INPUTS, NUM_OUTPUTS, NUM_LIGHTS);
     for (int i = 0; i < 3; i++) {
         const auto* speed = kSpeedParameters[static_cast<std::size_t>(i)];
-        configParam(SPEED_BALL1_PARAM + i, 0.f, 1.f,
-                    static_cast<float>(worldofcake::metadata::gbloink::normalize(*speed, speed->defaultValue)),
+        configParam(SPEED_BALL1_PARAM + i, 0.f, 1.f, static_cast<float>(speed->defaultPosition),
                     "Ball " + std::to_string(i + 1) + " speed");
     }
     configSwitch(SCALE_PARAM, 0.f, 5.f, 0.f, "Scale",
@@ -269,9 +268,7 @@ Gbloink::Gbloink()
     configSwitch(MUTE_PARAM, 0.f, 1.f, 0.f, "Mute output", {"Output", "Muted"});
     configSwitch(EDGE_NOTES_PARAM, 0.f, 1.f, 0.f, "Wall notes", {"Off", "On"});
     const auto& noteLength = worldofcake::metadata::gbloink::kNote_length;
-    configParam(NOTE_LENGTH_PARAM, 0.f, 1.f,
-                static_cast<float>(worldofcake::metadata::gbloink::normalize(noteLength, noteLength.defaultValue)),
-                noteLength.label);
+    configParam(NOTE_LENGTH_PARAM, 0.f, 1.f, static_cast<float>(noteLength.defaultPosition), noteLength.label);
     for (int i = 0; i < 3; i++) {
         const auto* velocity = kVelocityParameters[static_cast<std::size_t>(i)];
         configParam(VELOCITY_BALL1_PARAM + i, static_cast<float>(velocity->minimum),
@@ -313,23 +310,26 @@ void Gbloink::enqueueHostValue(int controlId, double value)
     runner->enqueueHostCommand(command);
 }
 
+void Gbloink::enqueueKnobPosition(int controlId, double position)
+{
+    auto command = worldofcake::bridge::knobPositionCommand(controlId, position);
+    command.sequence = hostSequence++;
+    runner->enqueueHostCommand(command);
+}
+
 void Gbloink::syncPanelToRunner()
 {
-    // Logarithmic knobs: converted to model units only when moved (see syncConvertedControlValue).
+    // Curved knobs (speeds, note length) send their positions; the Haxe harness applies their curves.
+    const auto sendPosition = [this](int id, double position) { enqueueKnobPosition(id, position); };
     for (int i = 0; i < 3; i++) {
         const auto send = [this](int id, double value) { enqueueHostValue(id, value); };
-        const auto* speed = kSpeedParameters[static_cast<std::size_t>(i)];
-        worldofcake::rack::syncConvertedControlValue(
-            params[SPEED_BALL1_PARAM + i].getValue(), lastSpeedPosition[i],
-            [speed](float p) { return worldofcake::metadata::gbloink::denormalize(*speed, p); },
-            lastSpeed[i], 1e-5, ControlIds::speedUid(i), send);
+        worldofcake::rack::syncControlValue(params[SPEED_BALL1_PARAM + i].getValue(), lastSpeedPosition[i], 0.0,
+                                            ControlIds::speedUid(i), sendPosition);
         worldofcake::rack::syncControlValue(params[VELOCITY_BALL1_PARAM + i].getValue(), lastVelocity[i], 0.5,
                                             ControlIds::noteVelocityUid(i), send);
     }
-    worldofcake::rack::syncConvertedControlValue(
-        params[NOTE_LENGTH_PARAM].getValue(), lastNoteLengthPosition,
-        [](float p) { return worldofcake::metadata::gbloink::denormalize(worldofcake::metadata::gbloink::kNote_length, p); },
-        lastNoteLength, 1e-6, ControlIds::kNoteLength, [this](int id, double value) { enqueueHostValue(id, value); });
+    worldofcake::rack::syncControlValue(params[NOTE_LENGTH_PARAM].getValue(), lastNoteLengthPosition, 0.0,
+                                        ControlIds::kNoteLength, sendPosition);
     const auto enqueueHost = [this](const worldofcake::bridge::ControlCommand& c) { runner->enqueueHostCommand(c); };
     worldofcake::rack::syncLifecycleLatch(params[PAUSE_PARAM].getValue(), lastPause, worldofcake::bridge::pauseCommand,
                                           enqueueHost);
@@ -416,9 +416,8 @@ void Gbloink::dataFromJson(json_t* rootJ)
     lastScaleIdx = snapshot.scaleIndex;
     params[EDGE_NOTES_PARAM].setValue(snapshot.edgeNotes ? 1.f : 0.f);
     lastEdgeNotes = snapshot.edgeNotes ? 1 : 0;
-    params[NOTE_LENGTH_PARAM].setValue(static_cast<float>(
-        worldofcake::metadata::gbloink::normalize(worldofcake::metadata::gbloink::kNote_length, snapshot.noteLength)));
-    lastNoteLength = static_cast<float>(snapshot.noteLength);
+    params[NOTE_LENGTH_PARAM].setValue(static_cast<float>(snapshot.noteLengthPosition));
+    lastNoteLengthPosition = static_cast<float>(snapshot.noteLengthPosition);
     for (int i = 0; i < 3; i++) {
         params[VELOCITY_BALL1_PARAM + i].setValue(static_cast<float>(snapshot.ballNoteVelocities[i]));
         lastVelocity[i] = static_cast<float>(snapshot.ballNoteVelocities[i]);

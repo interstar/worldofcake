@@ -1,7 +1,7 @@
 """conjunto kit for World of Cake embeds (see conjunto's DESIGN.md §5).
 
     [kits]
-    woc = "../worldofcake/website/websupport/conjunto_kit.py"
+    woc = "../worldofcake/export_support/conjunto/kit.py"
 
 Block:
 
@@ -12,7 +12,7 @@ The loader (embed.js) and the app bundles are copied to woc/ in the site output.
 is only added to pages with a woc block, and it fetches an app's bundle (~800 KB) only
 when that app is on the page.
 
-The app list comes from site/embed/manifest.json, written by make.py. An unknown app name
+The app list comes from website/site/embed/manifest.json, written by website/make.py. An unknown app name
 fails the build instead of leaving an empty box on the page.
 """
 
@@ -23,14 +23,15 @@ from pathlib import Path
 from conjunto import ConjuntoError, Kit
 from conjunto.fences import escape
 
-EMBED_DIR = Path(__file__).resolve().parent.parent / "site" / "embed"
+# The repo root is two levels up: export_support/conjunto/kit.py
+EMBED_DIR = Path(__file__).resolve().parents[2] / "website" / "site" / "embed"
 
 kit = Kit(
     name="woc",
     version="1",
     static={
-        "woc/embed.js": "../site/embed/embed.js",
-        "woc/apps": "../site/embed/apps",
+        "woc/embed.js": "../../website/site/embed/embed.js",
+        "woc/apps": "../../website/site/embed/apps",
     },
     assets=[("js", "woc/embed.js")],
 )

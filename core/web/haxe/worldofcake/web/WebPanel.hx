@@ -9,7 +9,8 @@ import js.html.InputElement;
 import js.html.PointerEvent;
 import worldofcake.WindowPoint;
 import worldofcake.ui.IComponent;
-import worldofcake.web.ui.TextInput;
+import worldofcake.ui.IOverlayOwner;
+import worldofcake.web.ui.ITextEditable;
 import worldofcake.web.ui.WebPanelView;
 
 /**
@@ -107,6 +108,16 @@ class WebPanel {
         if (e.button != 0) return;
         closeEditor(true);
         var p = toPanel(e);
+        // An open popup takes every press first (see IOverlayOwner).
+        for (c in view.components) {
+            if (Std.isOfType(c, IOverlayOwner) && (cast c : IOverlayOwner).hasOverlay()) {
+                c.handleMouseDown(p);
+                active = c;
+                canvas.setPointerCapture(e.pointerId);
+                e.preventDefault();
+                return;
+            }
+        }
         for (c in view.components) {
             if (c.handleMouseDown(p)) {
                 active = c;
@@ -127,9 +138,9 @@ class WebPanel {
         active = null;
     }
 
-    var editing:TextInput;
+    var editing:ITextEditable;
 
-    function openEditor(input:TextInput):Void {
+    function openEditor(input:ITextEditable):Void {
         closeEditor(true);
         var r = input.fieldRect();
         var k = cssWidth / view.panelWidth;
@@ -146,7 +157,7 @@ class WebPanel {
         s.padding = "0 " + (6 * k) + "px";
         s.border = "1px solid #8A93A3";
         s.borderRadius = (4 * k) + "px";
-        s.font = (13 * k) + "px " + worldofcake.web.ui.Paint.FONT;
+        s.font = (13 * k) + "px " + (input.monospace() ? "monospace" : worldofcake.web.ui.Paint.FONT);
         s.color = "#3A3F48";
         s.background = "#fff";
         s.outline = "none";
