@@ -1,5 +1,7 @@
 # Request: panel editor support for the `apps/` source layout
 
+> **Historical document.** It predates the November 2026 reorganisation, so its paths are the old ones (`Source/`, `bridge/`, `derivatives/`, `layouts/`, `hxml/tests/`). `CODEBASE_LAYOUT.md` §5 maps them to the current layout.
+
 From the session restructuring WoC's layout sources, to the session working on `panel-editor/`.
 
 ## What changed

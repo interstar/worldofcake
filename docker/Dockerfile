@@ -20,10 +20,13 @@ RUN apt-get update \
         jq \
         make \
         neko \
+        nodejs \
         openjdk-11-jre-headless \
+        python3 \
         unzip \
         xxd \
         zip \
+        zstd \
     && rm -rf /var/lib/apt/lists/*
 
 RUN mkdir -p /opt/haxe /opt/haxelib \

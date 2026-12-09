@@ -138,37 +138,33 @@ For each app × target, add `:capabilities` (and reshape the existing Rack keys 
 | kdiagram | ✓ | **yes** | **yes** | ✓ |
 | tileland | ✓ | — | — | ✓ |
 | zewp | ✓ | — | — | ✓ |
-| galileo | ✓ (untracked) | — | — | ✓ |
-| quantum | ✓ (untracked) | — | — | — (no `rack.edn`) |
-| sandsonify | ✓ (untracked) | — | — | — (no `rack.edn`) |
-| goldenpond | **✗** (still in `layouts/`) | — | — | ✓ (in `layouts/rack`) |
+| goldenpond | ✓ | — | — | ✓ |
+| galileo | ✓ (`incubator` branch) | — | — | ✓ |
+| quantum | ✓ (`incubator` branch) | — | — | — (no `rack.edn`) |
+| sandsonify | ✓ (`incubator` branch) | — | — | — (no `rack.edn`) |
 
 `gbloink` has a borderline case worth flagging while we are here: several knobs set
 `:output :midi-note` (e.g. `"redspeed"`). That is a MIDI-flavoured semantic tag on
 an app-level control; in v2 consider `:feeds :note` (host-neutral) with the target
 interpreting it.
 
-## 5. Goldenpond — migrate from `layouts/` in the same pass
+## 5. Goldenpond
 
-`goldenpond` is the one app not yet moved into `apps/`. Its sources are
-`layouts/openfl/goldenpond.edn` (+ `.layla`) and `layouts/rack/goldenpond.edn`.
-Migrate it into `apps/goldenpond/app.edn` + `openfl.edn`/`openfl.layla` +
-`rack.edn`/`rack.layla` *using the v2 shape directly*, so it never exists in v1.
-`generate.sh` already falls back to `layouts/` for non-migrated apps; once
-goldenpond has an `app.edn`, remove it from that fallback.
+(Done differently.) This section planned to move `goldenpond` from `layouts/` into
+`apps/` directly in the v2 shape. It was moved during the codebase reorganisation
+instead, in the v1 shape like the other apps, and `layouts/` is gone. It now migrates
+to v2 with the rest (§6, step 3).
 
 ## 6. Rollout order and verification
 
 1. Land generator v2 (§1) and re-commit the JAR + `.sha256`.
-2. Migrate `goldenpond` into `apps/` in v2 shape (§5) — it has no v1 history to
-   migrate, so it is the test subject.
-3. Apply §2–§4 to the six committed apps one at a time, running after each:
+2. (Was: migrate `goldenpond` from `layouts/`. It is already in `apps/`; see §5.)
+3. Apply §2–§4 to the six apps on `main` one at a time, running after each:
    - `./generate.sh <app> all` then `./generate.sh <app> all --check`
-   - the headless tests for that app (`hxml/tests/…`)
-   - the native metadata test (`bridge/native/tests/WorldOfCakeControlMetadata_test.cpp`)
-4. Apply the same to `galileo`, `quantum`, `sandsonify` (currently untracked).
-5. Finally, remove the `layouts/` fallback and any remaining `layouts/openfl`,
-   `layouts/rack` sources.
+   - the headless tests for that app (`apps/<app>/test/*.hxml`)
+   - the app's native metadata test (`apps/<app>/test/native/<App>ControlMetadata_test.cpp`, where it has one)
+4. Apply the same to `galileo`, `quantum`, `sandsonify` (on the `incubator` branch).
+5. (Was: remove the `layouts/` fallback. Done: `layouts/` is gone.)
 
 ## 7. Deliberately not done here
 

@@ -5,8 +5,10 @@ This is the definitive guide to writing a WorldOfCake (WoC) app: the model, how 
 | Topic | Deeper reference |
 | --- | --- |
 | Core contracts, threading, native boundary | [`architecture.md`](architecture.md), [`threading.md`](threading.md) |
-| Optional audio capability and implementation status | [`AUDIO_FRAMEWORK_IMPLEMENTATION.md`](AUDIO_FRAMEWORK_IMPLEMENTATION.md) |
+| Optional audio capability and implementation status | `AUDIO_FRAMEWORK_IMPLEMENTATION.md`, on the `incubator` branch (§3a) |
 | Why apps and targets are shaped this way | [`APP_TARGETS.md`](APP_TARGETS.md) |
+| Where everything lives in the repository | [`CODEBASE_LAYOUT.md`](CODEBASE_LAYOUT.md) |
+| Pop-ups (e.g. the curve editor) | [`POPUPS.md`](POPUPS.md) |
 | Toolchains and exact build commands | [`BUILD_INSTRUCTIONS.md`](BUILD_INSTRUCTIONS.md), [`WINDOWS_DEVELOPMENT.md`](WINDOWS_DEVELOPMENT.md) |
 | Rack C++ pitfalls (hxcpp, `process()`, Makefiles) | [`GUIDE_ADAPTING_WOC_TO_VCV_RACK.md`](GUIDE_ADAPTING_WOC_TO_VCV_RACK.md) |
 
@@ -54,6 +56,8 @@ generated/<target>/              generated code per target, and <app>.hxml for J
 generated/apps/                  the app lists generated from the manifests (build output)
 ```
 
+One exception remains: the harnesses of the six apps that predate this layout (Gbloink, Goldenpond, K-Diagram, TileLand, TimeSlider, Zewp) still sit in `core/haxe/worldofcake/bridge/`. A new app puts its harness in its own `apps/<app>/haxe/worldofcake/bridge/`, as above. Moving the old ones (and renaming their package) is listed in `CODEBASE_LAYOUT.md`, *Not done yet*.
+
 ---
 
 ## 3. The model (Haxe)
@@ -73,12 +77,14 @@ Native hosts reach the model only through `<App>Harness` and `<App>ControlRunner
 
 ## 3a. Authoring audio generators and effects
 
-These decisions were agreed on 2026-10-28 and supersede the earlier assumptions in `consolidate_woc_and_audio.md` that audio generators need a parallel framework or that SandSonify's simulation must remain C++. The rules here describe the intended architecture. See [`AUDIO_FRAMEWORK_IMPLEMENTATION.md`](AUDIO_FRAMEWORK_IMPLEMENTATION.md) for what is implemented and what remains incomplete.
+These decisions were agreed on 2026-10-28 and supersede the earlier assumptions in `consolidate_woc_and_audio.md` that audio generators need a parallel framework or that SandSonify's simulation must remain C++. The rules here describe the intended architecture.
+
+> The audio framework (`core/native/audio/`, the shared pixel buffer) and the apps that use it (SandSonify, Galileo, Quantum) are developed on the `incubator` branch, not `main`. `AUDIO_FRAMEWORK_IMPLEMENTATION.md` on that branch says what is implemented.
 
 ### Responsibilities and lifecycle
 
 - **Haxe owns the control model.** Keep simulation, musical rules, control semantics, editable settings and versioned project state in Haxe. A falling-sand simulation may run on the control thread; native DSP does not require a native simulation.
-- **C++ owns sample processing.** Put oscillators, filters, delay lines, voice rendering and other hard-real-time processing in a native engine. Keep its processing contract independent of JUCE and Rack; target adapters translate host buffers, events and clocks. `bridge/native/audio/AudioEngine.h` is the initial optional contract: preparation, reset and processing of non-owning audio buffers with context and sample-offset notes. Instruments may have no audio input; effects consume input as well as produce output.
+- **C++ owns sample processing.** Put oscillators, filters, delay lines, voice rendering and other hard-real-time processing in a native engine. Keep its processing contract independent of JUCE and Rack; target adapters translate host buffers, events and clocks. `core/native/audio/AudioEngine.h` (on the `incubator` branch) is the initial optional contract: preparation, reset and processing of non-owning audio buffers with context and sample-offset notes. Instruments may have no audio input; effects consume input as well as produce output.
 - **Reuse WoC presentation.** Use the same components, semantic metadata, generated layouts, coordinate mapping and chrome. OpenFL supplies the reference/model preview; JUCE and Rack present native controls. Audio apps do not embed OpenFL in a plugin to obtain widgets.
 - **The editor does not own execution.** The simulation/control owner and native engine belong to the application or processor lifetime. Closing an editor must not stop simulation or audio. Stop/join the control runner and stop readers before destroying shared storage.
 - **Keep state ownership explicit.** Haxe owns editable model state; native code owns live DSP state such as oscillator phase and delay history. Define which native state is restored, reset or rebuilt on load. Persist values and stable semantic identities, never pointers, buffer-slot indices or generated numeric control IDs.
@@ -273,7 +279,7 @@ The generator is a Clojure program whose source lives in this repository under `
 | `juce/<app>/LayoutGenerated.h` | C++ | JUCE editor: rectangles, boxes, lane regions |
 | `rack/<app>/<App>RackLayoutGenerated.h` | C++ | Rack widget: play area, control centres, socket positions |
 | `rack/<app>/<App>RackOutputsGenerated.h` | C++ | Rack: output labels and voltage laws |
-| `derivatives/vcvrack/<app>/generated/<Slug>.svg` | SVG | Rack panel artwork |
+| `apps/<app>/rack/generated/<Slug>.svg` | SVG | Rack panel artwork |
 
 Everything generated is deterministic; `-Check` verifies without writing. Generated files are never edited by hand.
 
@@ -281,9 +287,10 @@ Everything generated is deterministic; `-Check` verifies without writing. Genera
 
 ## 8. Views per target
 
-- **OpenFL** (`Source/<app>/`): a View built from the generated composition, drawing from the model; widgets in `Source/worldofcake/ui/` (Chrome, Knob, Button, Toggle, SemanticSelect, TextInput, PanelBox, PanelText, IconPainter).
-- **JUCE** (`derivatives/juce/<plugin>/`): the editor positions JUCE components from `LayoutGenerated.h` and labels them from the metadata, styled by `derivatives/juce/common/WocJuceEditorSupport.h` to match OpenFL. It polls snapshots on a timer (60 Hz for animated play areas, 30 Hz for TimeSlider and Goldenpond) and sends runner commands. Control outputs become VST parameters (`WocJuceControlOutputs.h`) and MIDI CCs.
-- **Rack** (`derivatives/vcvrack/<app>/src/`): panel artwork is the generated SVG; the C++ widget adds Rack params, sockets and the play-area widget at generated positions, draws the play area from the visual snapshot, and maps outputs to voltages. See §9.
+- **OpenFL** (`apps/<app>/haxe/<app>/`): a View built from the generated composition, drawing from the model; widgets in `core/haxe/worldofcake/ui/` (Chrome, Knob, Button, Toggle, SemanticSelect, TextInput, PanelBox, PanelText, IconPainter, CurveButton).
+- **JUCE** (`apps/<app>/juce/`): the editor positions JUCE components from `LayoutGenerated.h` and labels them from the metadata, styled by `core/juce/common/WocJuceEditorSupport.h` to match OpenFL. It polls snapshots on a timer (60 Hz for animated play areas, 30 Hz for TimeSlider and Goldenpond) and sends runner commands. Control outputs become VST parameters (`WocJuceControlOutputs.h`) and MIDI CCs.
+- **Web** (`apps/<app>/web/haxe/<app>/web/`): the OpenFL composition with the Canvas2D widgets of `core/web/haxe/worldofcake/web/ui/`, and a view that draws the play area from a plain-data snapshot (`APP_TARGETS.md` §8a).
+- **Rack** (`apps/<app>/rack/src/`): panel artwork is the generated SVG; the C++ widget adds Rack params, sockets and the play-area widget at generated positions, draws the play area from the visual snapshot, and maps outputs to voltages. See §9.
 
 ---
 

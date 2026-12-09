@@ -1,6 +1,6 @@
 # WorldOfCake VST3 Implementation Plan
 
-Status: Gbloink, TimeSliders, and Goldenpond Windows VST3 implementations build successfully. FL Studio validation remains host-side and Goldenpond widget/control binding is still being completed.
+Status: Gbloink, Goldenpond, K-Diagram, TimeSliders and Zewp Windows VST3/standalone implementations build (TileLand has no JUCE target). FL Studio validation remains host-side. The code lives in `core/juce/` (shared) and `apps/<app>/juce/` (each plugin); §4 below is the original plan and keeps its planned layout.
 
 ## 1. Goal
 
@@ -58,7 +58,7 @@ Implemented transport behavior uses an explicit host-neutral `resetTransport()` 
 
 ## 4. JUCE product architecture
 
-Add the VST implementation incrementally under:
+Add the VST implementation incrementally under (as planned; the shared part is now `core/juce/` and each plugin `apps/<app>/juce/` with a `plugin.cmake`):
 
 ```text
 derivatives/juce/

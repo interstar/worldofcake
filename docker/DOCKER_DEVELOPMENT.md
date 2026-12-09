@@ -1,6 +1,6 @@
 # WorldOfCake Docker build environment
 
-This repository provides a Linux Docker build environment for WorldOfCake. It is intended to reproduce the build and test toolchain, not to develop Layla itself and not to run graphical OpenFL previews or the VCV Rack host. Layla is distributed inside this repository as a self-contained generator JAR, so normal users do not need a separate Layla checkout or Clojure installation.
+This repository provides a Linux Docker build environment for WorldOfCake. It is intended to reproduce the build and test toolchain, not to develop the generator and not to run graphical OpenFL previews or the VCV Rack host. The generator (Layla parser plus the WorldOfCake generator in `laylagen/`) is distributed inside this repository as a self-contained JAR, so normal users do not need a Layla checkout or a Clojure installation.
 
 The image contains:
 
@@ -10,6 +10,7 @@ The image contains:
 - Lime 8.1.3;
 - OpenFL 9.3.4;
 - Java 11;
+- Python 3 (website previews), Node.js (web smoke tests) and zstd (Rack packages);
 - a self-contained WorldOfCake/Layla layout-generator JAR (Layla parser + generator + Clojure + Instaparse);
 - the Linux Rack 2.6.6 SDK.
 
@@ -48,13 +49,24 @@ For a one-shot command:
 
 The helper passes `RACK_DIR=/opt/rack-sdk/Rack-SDK`.
 
+## Everything at once
+
+`rebuild_all_linux.sh` runs inside the container as on a host: generate, check, C++ and Haxe tests, OpenFL Neko builds, web previews, and every Rack module (built, packaged, and installed into the container's own `~/.local/share/Rack2`, which disappears with the container):
+
+```bash
+./docker/docker-run-linux-build.sh ./rebuild_all_linux.sh
+```
+
+It skips Goldenpond, which needs a GoldenPond library checkout outside this repository.
+
 ## Haxe headless tests
 
-Run all five model test suites:
+Generate first (the tests compile against `generated/openfl/`). Every app's model suite:
 
 ```bash
 ./docker/docker-run-linux-build.sh bash -lc '
   set -e
+  ./generate.sh all openfl
   for app in gbloink timeslider kdiagram tileland zewp; do
     haxe apps/$app/test/test-$app-headless.hxml
   done
@@ -75,9 +87,9 @@ Native Haxe test targets can be run in the same way:
 
 The native target writes its generated executable beneath the repository's `build/` tree.
 
-Two shared-framework headless suites are also available: `core/test/test-sequence-player-headless.hxml` and `core/test/test-sequencer-core-status-headless.hxml`.
+The cross-app suites are `core/test/*.hxml` (real time, sequence player, sequencer core, curves, the curve editor, knob scales).
 
-## Layla generation and checks
+## Generation and checks
 
 The bundled JAR includes Layla, the WorldOfCake generator, Clojure, and Instaparse. It requires only Java:
 
@@ -85,13 +97,13 @@ The bundled JAR includes Layla, the WorldOfCake generator, Clojure, and Instapar
 ./docker/docker-run-linux-build.sh bash ./generate.sh gbloink all
 ```
 
-Use `--check` instead of generating files. To check all OpenFL layouts:
+Add `--check` to verify instead of writing files. To check all OpenFL layouts:
 
 ```bash
 ./docker/docker-run-linux-build.sh bash ./generate.sh all openfl --check
 ```
 
-Generated files under `generated/<target>/` should not be hand-edited.
+Generated files under `generated/` and `apps/<app>/rack/generated/` should not be hand-edited.
 
 ## OpenFL builds
 
@@ -107,23 +119,24 @@ The container can compile OpenFL targets, but it is not configured for interacti
 
 ## Linux Rack builds
 
-Build the available Gbloink Rack module:
+Generate the Rack tree, then build a module (`dist` also packages it):
 
 ```bash
 ./docker/docker-run-linux-build.sh bash -lc '
   set -e
-  make -C apps/gbloink/rack \
-    RACK_DIR=/opt/rack-sdk/Rack-SDK clean
-  make -C apps/gbloink/rack \
-    RACK_DIR=/opt/rack-sdk/Rack-SDK build
+  ./generate.sh gbloink rack
+  core/rack/build_module.sh gbloink clean dist
 '
 ```
 
-The plugin is written beneath:
+`build_module.sh` uses the image's SDK (`RACK_DIR=/opt/rack-sdk/Rack-SDK`, set by the helper) instead of downloading one into `cache/`. The plugin and package are written beneath:
 
 ```text
-build/vcvrack/gbloink/plugin.so
+build/vcvrack/gbloink/linux/plugin.so
+build/vcvrack/gbloink/linux/dist/WorldOfCake-Gbloink-<version>-lin-x64.vcvplugin
 ```
+
+`core/rack/build_all.sh clean dist` builds every module.
 
 The Rack build may emit warnings from hxcpp headers and GCC; warnings do not by themselves indicate a failed build. The image does not install the plugin into a host Rack user directory or launch Rack.
 
@@ -145,8 +158,8 @@ docker run --rm -it \
 
 Use a cache volume only when you deliberately want build artifacts to survive independently of the checkout. A clean build can remove the repository `build/` tree or the named volume as appropriate.
 
-## Updating the bundled Layla generator
+## Updating the bundled generator
 
-Normal users do not need Layla installed. The generator is maintained outside this repository; the project maintainer rebuilds `vendor/layla/worldofcake-laylagen.jar` (a self-contained JAR combining the Layla parser, the WorldOfCake generator, Clojure, and Instaparse) and commits the JAR together with its SHA-256 checksum.
+Normal users do not need Layla or Clojure installed. The generator's source is in this repository (`laylagen/`); only the Layla language is an external checkout. The maintainer rebuilds `vendor/layla/worldofcake-laylagen.jar` (a self-contained JAR combining the Layla parser, the WorldOfCake generator, Clojure, and Instaparse) with `laylagen/package-worldofcake-laylagen.sh`, refreshes `vendor/layla/worldofcake-laylagen.jar.sha256`, and commits both (see `docs/BUILD_INSTRUCTIONS.md`). The image build fails if the JAR does not match its checksum.
 
 The image pins the Haxe ecosystem versions and verifies both the bundled Rack SDK and the bundled Layla generator artifact.

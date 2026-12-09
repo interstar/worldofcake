@@ -1,6 +1,6 @@
 # Goldenpond Integration Notes
 
-Status: OpenFL reference implementation started 15 September 2026. Goldenpond integration is an important near-term World of Cake target. The reusable UI-free sequence-player model, Goldenpond dependency adapter, generated Layla panel, editable inputs, and first piano-roll view are now implemented; Rack/VST hosts remain future work.
+Status: OpenFL reference implementation started 15 September 2026. Goldenpond integration is an important near-term World of Cake target. The reusable UI-free sequence-player model, Goldenpond dependency adapter, generated Layla panel, editable inputs, and first piano-roll view are implemented, and the app now also has a Rack module (`apps/goldenpond/rack/`) and a JUCE plugin (`apps/goldenpond/juce/`). It needs a GoldenPond library checkout (its manifest `:requires #{:goldenpond}`; see `BUILD_INSTRUCTIONS.md`).
 
 ## Purpose
 
@@ -101,18 +101,18 @@ This is the intended meaning of "immutable score publication": publish a whole c
 
 ## Current Implementation
 
-The generic model currently lives in:
+The generic model and the app live in:
 
-- `Source/worldofcake/SequenceNote.hx`
-- `Source/worldofcake/SequenceSnapshot.hx`
-- `Source/worldofcake/SequenceNoteEvent.hx`
-- `Source/worldofcake/LoopingNotePlayer.hx`
-- `Source/goldenpond/GoldenpondScoreCompiler.hx`
-- `Source/goldenpond/GoldenpondSequencer.hx`
-- `Source/goldenpond/GoldenpondWorld.hx`, `GoldenpondView.hx`, `GoldenpondMain.hx`
-- `Source/worldofcake/ui/TextInput.hx` and `PianoRoll.hx`
-- `Source/test/TestSequencePlayerHeadless.hx`
-- `Source/test/TestGoldenpondScoreCompiler.hx`
+- `core/haxe/worldofcake/SequenceNote.hx`
+- `core/haxe/worldofcake/SequenceSnapshot.hx`
+- `core/haxe/worldofcake/SequenceNoteEvent.hx`
+- `core/haxe/worldofcake/LoopingNotePlayer.hx`
+- `apps/goldenpond/haxe/goldenpond/GoldenpondScoreCompiler.hx`
+- `apps/goldenpond/haxe/goldenpond/GoldenpondSequencer.hx`
+- `apps/goldenpond/haxe/goldenpond/GoldenpondWorld.hx`, `GoldenpondView.hx`, `GoldenpondMain.hx`
+- `core/haxe/worldofcake/ui/TextInput.hx` and `PianoRoll.hx`
+- `core/test/haxe/test/TestSequencePlayerHeadless.hx`
+- `apps/goldenpond/test/haxe/test/TestGoldenpondScoreCompiler.hx`
 
 It exposes tick-based advance, absolute-position event scheduling, loop
 wrapping, score publication at an explicitly supplied tick, and active-note
@@ -121,8 +121,8 @@ wrapper: it converts WoC elapsed time into Goldenpond ticks and converts player
 events back into ordinary WoC `Event` values. Text fields commit on Enter or
 focus loss; scalar controls publish immediately. There is no Compile button.
 
-The first OpenFL reference panel is driven by `layouts/openfl/goldenpond.layla`
-and `.edn`. It exposes one chord progression input, four fixed rhythm-part
+The first OpenFL reference panel is driven by `apps/goldenpond/openfl.layla`
+and `openfl.edn` (over `app.edn`). It exposes one chord progression input, four fixed rhythm-part
 inputs, BPM and chord-duration knobs, transport/compile buttons, and a reusable
 OpenFL piano-roll display. The model supports any number of parts; four is only
 the first UI/Rack topology decision.

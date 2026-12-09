@@ -36,7 +36,7 @@ no extra history texture or full-screen shader pass. Existing rings fade while
 paused, consistently with the agreed trail behaviour. Dense impacts can discard
 the oldest cosmetic cues and never backpressure audio.
 
-Checks: `haxe hxml/tests/test-gbloink-collision-cues.hxml` covers actual contact
+Checks: `haxe apps/gbloink/test/test-gbloink-collision-cues.hxml` covers actual contact
 positions, timestamps, two-ball cues, captured velocities, MIDI preservation,
 bounded history, expiry, reset and restoration. The existing Gbloink headless
 suite remains the sequencing regression check. Visual acceptance in Rack is a
@@ -56,7 +56,7 @@ the first submitted ring. This distinguishes missing cue delivery from drawing
 or visibility trouble without screen capture or per-frame logging. These log
 entries prove submission, not visible pixel output.
 
-`test/native/GbloinkCollisionBridge.cpp` exercises the actual hxcpp harness and
+`apps/gbloink/test/native/GbloinkCollisionBridge.cpp` exercises the actual hxcpp harness and
 native runner without a window, audio device, or capture. It can also accept an
 app-owned state JSON file and run the real control thread after restoration.
 The fresh-model probe received 13 cues over 15 simulated seconds; a restored
@@ -85,10 +85,10 @@ consistent snapshot layout. Runtime visual confirmation remains manual.
 ## Run
 
 ```powershell
-haxelib run lime build derivatives/openfl/project-gbloink.xml html5 -D woc_gpu_trails
+haxelib run lime build apps/gbloink/openfl/project.xml html5 -D woc_gpu_trails
 ```
 
-Serve `derivatives/openfl/Export/html5/bin` over localhost. Click the play-area
+Serve `apps/gbloink/openfl/Export/html5/bin` over localhost. Click the play-area
 diagnostic strip or press **T** to switch trails on/off. **[**/**]** change trail
 half-life; Shift-click the strip cycles it. **R** switches full/half history
 resolution. Keyboard shortcuts require the page to have focus. These temporary

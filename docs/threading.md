@@ -4,7 +4,9 @@ Date: 2026-09-01
 
 This document records an architectural discussion about **where simulation, UI, and audio run** in WorldOfCake (WoC), how that differs between OpenFL and native plugin hosts today, and what we should do when adding **web (WebAudio)** and **Android** targets.
 
-It is a discussion piece, not an implementation plan. See `architecture.md` for the current framework layout and `redundancy.md` for Rack timing and runner consolidation status.
+It is a discussion piece, not an implementation plan. See `architecture.md` for the current framework layout and `olddocs/redundancy.md` for Rack timing and runner consolidation status.
+
+> **Since then** (December 2026): the JUCE shell planned below exists (`core/juce/`, `apps/<app>/juce/`), and a web target exists (`APP_TARGETS.md` §8a). The web target runs the model on the page's main thread and draws from snapshots; it does not use the Worker design of §4.3. Paths here are updated to the `apps/` + `core/` layout (`CODEBASE_LAYOUT.md`).
 
 ---
 
@@ -19,7 +21,7 @@ WoC apps have three distinct kinds of work:
 On **OpenFL desktop**, all three currently share one thread. On **VCV Rack**, they are split across three execution contexts. When we port to **VST/JUCE**, **browser + WebAudio**, or **Android**, we need to decide:
 
 - Is the control/UI split a **fundamental WoC design** that should appear in Haxe, or a **Rack-only implementation detail**?
-- Do web and Android recreate the same separation through new native bridges (like `bridge/native`), or can they keep the OpenFL “everything on main thread” model?
+- Do web and Android recreate the same separation through new native bridges (like `core/native`), or can they keep the OpenFL “everything on main thread” model?
 - What belongs in **portable Haxe** vs **per-host glue**?
 
 The practical symptom that prompted this discussion: motion in Gbloink and TileLand feels **slower in OpenFL than in Rack**, partly because OpenFL runs simulation and redraw on the same main thread while Rack runs simulation on a dedicated control worker that is not blocked by NanoVG paint cost.
@@ -34,10 +36,10 @@ The framework already separates **model** and **view** in Haxe:
 
 | Piece | Location | Role |
 |-------|----------|------|
-| Sequencer / model | `Source/<app>/*Sequencer.hx`, `SequencerCore` | State, `advanceTime`, events, JSON persistence |
-| View | `Source/<app>/*View.hx` | Pull-based redraw: `needsRedraw` / `redraw` |
-| World (OpenFL) | `Source/<app>/*World.hx`, `ComponentWorldBase` | Input routing, component composition |
-| Harness (native hosts) | `bridge/haxe/worldofcake/bridge/*Harness.hx` | Thin façade over the sequencer for C++ callers — no UI |
+| Sequencer / model | `apps/<app>/haxe/<app>/*Sequencer.hx`, `SequencerCore` | State, `advanceTime`, events, JSON persistence |
+| View | `apps/<app>/haxe/<app>/*View.hx` | Pull-based redraw: `needsRedraw` / `redraw` |
+| World (OpenFL) | `apps/<app>/haxe/<app>/*World.hx`, `ComponentWorldBase` | Input routing, component composition |
+| Harness (native hosts) | `core/haxe/worldofcake/bridge/*Harness.hx` | Thin façade over the sequencer for C++ callers — no UI |
 
 Haxe does **not** spawn threads. Threading is a host concern.
 
@@ -61,7 +63,7 @@ This is adequate for development and standalone preview. It is **not** a templat
 
 ### 2.3 Rack — three execution contexts
 
-Rack modules use shared infrastructure under `bridge/native/`:
+Rack modules use shared infrastructure under `core/native/`:
 
 | Context | Where | Calls Haxe? | Typical work |
 |---------|-------|-------------|--------------|
@@ -76,14 +78,14 @@ Shared native pieces:
 - `WorldOfCakeBridgeTypes.h` — `ControlCommand`, snapshot PODs, coordinate types.
 - `*ControlRunner.cpp` — per-app pump, snapshot capture, harness wiring.
 
-Rack-specific code in `derivatives/vcvrack/<app>/src/` maps VCV widgets, params, and `process()` to that bridge. It does **not** reimplement the threading model.
+Rack-specific code in `apps/<app>/rack/src/` maps VCV widgets, params, and `process()` to that bridge. It does **not** reimplement the threading model.
 
 Timing policy (all Rack modules today):
 
 - Control wake cadence: ~60 Hz (`kControlPeriodSeconds`).
 - Step passed to the harness: the real time elapsed since the previous wake-up, measured by `ControlThread` (capped at 0.25 s). Models split it into their own physics steps (`maxStepSeconds`).
 
-See `derivatives/vcvrack/common/WocRackTiming.hpp` and `architecture.md`, *Time and speed*.
+See `core/rack/common/WocRackTiming.hpp` and `architecture.md`, *Time and speed*.
 
 ### 2.4 What is already shared vs host-specific
 
@@ -95,14 +97,14 @@ See `derivatives/vcvrack/common/WocRackTiming.hpp` and `architecture.md`, *Time 
                     └──────────────┬──────────────────────┘
                                    │
                     ┌──────────────▼──────────────────────┐
-                    │  bridge/native (shared C++)         │
+                    │  core/native (shared C++)           │
                     │  ControlRunner, ControlThread,      │
                     │  queues, snapshots, persistence     │
                     └──────────────┬──────────────────────┘
            ┌───────────────────────┼───────────────────────┐
            │                       │                       │
-    OpenFL Main              VCV Rack shell           JUCE shell (planned)
-    (no bridge today)        derivatives/vcvrack/     derivatives/juce/
+    OpenFL Main              VCV Rack shell           JUCE shell
+    (no bridge today)        core/rack/, apps/*/rack  core/juce/, apps/*/juce
 ```
 
 OpenFL bypasses the native bridge entirely. Rack (and future VST) sit on top of it.
@@ -144,7 +146,7 @@ Each target gets a **thin host adapter** that implements queues and snapshot han
 
 ### 4.2 VST / JUCE (near-term)
 
-**Reuse `bridge/native/`** with a new shell under `derivatives/juce/` (mirroring `derivatives/vcvrack/`):
+**Reuse `core/native/`** with a JUCE shell (now `core/juce/` and `apps/<app>/juce/`, mirroring `core/rack/` and `apps/<app>/rack/`):
 
 | JUCE context | WoC role |
 |--------------|----------|
@@ -174,13 +176,13 @@ Proposed shape:
 - **Preview-only web** (no worklet): collapsed main-thread model like OpenFL today is acceptable.
 - **WebAudio production**: Worker + worklet separation is **required** for the same reasons as Rack.
 
-Implementation: a **JavaScript host bridge** (`WoCWebHost` or similar), not a C++ port. Compile `bridge/haxe/*Harness` to JS and run it in the Worker.
+Implementation: a **JavaScript host bridge** (`WoCWebHost` or similar), not a C++ port. Compile the harness (`worldofcake.bridge.*Harness`) to JS and run it in the Worker.
 
 ### 4.4 Android (Haxe → Java)
 
 Two paths:
 
-**A. Java transpilation (stated priority in `Source/worldofcake/README.md`)**
+**A. Java transpilation (stated priority in `core/haxe/worldofcake/README.md`)**
 
 - Harness + sequencer compile to Java.
 - Simulation on a **`HandlerThread`** or executor (analogue of `ControlThread`).
@@ -191,7 +193,7 @@ Advantage: no hxcpp on device; the “runner” can be pure Java implementing th
 
 **B. OpenFL native / NDK (Haxe → C++)**
 
-- Same as Rack/VST: reuse `bridge/native` with Android-specific glue.
+- Same as Rack/VST: reuse `core/native` with Android-specific glue.
 
 For a Java-first app, a **Java host bridge** is likely cleaner than forcing the C++ runner.
 
@@ -209,12 +211,12 @@ This is optional polish, not a blocker for other targets.
 | Target | Simulation thread | UI thread | Audio thread | Bridge technology |
 |--------|-------------------|-----------|--------------|-------------------|
 | OpenFL desktop (now) | Main | Main | None (`MonitorInstrument`) | None (direct calls) |
-| VCV Rack | `ControlThread` | Rack UI | Rack engine | `bridge/native` C++ |
-| VST/JUCE | `ControlThread` | JUCE message | `processBlock` | `bridge/native` C++ |
+| VCV Rack | `ControlThread` | Rack UI | Rack engine | `core/native` C++ |
+| VST/JUCE | `ControlThread` | JUCE message | `processBlock` | `core/native` C++ |
 | Web preview | Main | Main | None | None |
 | Web + WebAudio | Web Worker | Main | AudioWorklet | JS host bridge |
 | Android (Java) | `HandlerThread` | Main | AAudio/Oboe | Java host bridge |
-| Android (NDK) | `ControlThread` | Main | Audio callback | `bridge/native` C++ |
+| Android (NDK) | `ControlThread` | Main | Audio callback | `core/native` C++ |
 
 ---
 
@@ -279,7 +281,7 @@ OpenFL implements it inline on one thread (today’s `*Main`). Native hosts impl
 
 4. **Snapshot versioning** — Visual/control snapshots may need generation counters and schema versions (like JSON `"v"` fields) for safe concurrent read on UI/audio threads.
 
-5. **Single Haxe package for bridge types** — Should `bridge/haxe/worldofcake/host/` become a compile target shared by Rack hxml, html5, and Java builds?
+5. **Single Haxe package for bridge types** — Should `core/haxe/worldofcake/host/` become a compile target shared by Rack hxml, html5, and Java builds?
 
 ---
 
@@ -298,7 +300,7 @@ These are suggestions for later work, not commitments:
 ## 8. Related documents
 
 - `architecture.md` — framework interfaces, OpenFL shell pattern, native host boundary (§11).
-- `redundancy.md` — Rack timing policy, `ControlRunnerBase`, harness migration status.
-- `Source/worldofcake/README.md` — target platform priorities (VST, Android/Java, Web/JS).
+- `olddocs/redundancy.md` — Rack timing policy, `ControlRunnerBase`, harness migration status.
+- `core/haxe/worldofcake/README.md` — target platform priorities (VST, Android/Java, Web/JS).
 - `consolidate_woc_and_audio.md` — broader multi-target and WebAudio scheduling notes.
-- `derivatives/vcvrack/common/WocRackTiming.hpp` — current Rack timing constants.
+- `core/rack/common/WocRackTiming.hpp` — current Rack timing constants.

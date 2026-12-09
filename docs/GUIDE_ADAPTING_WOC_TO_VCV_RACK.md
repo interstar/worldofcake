@@ -4,13 +4,13 @@
 
 This is a **practical companion** to the Rack plan and the consolidation documents. It captures the current runner-based Rack architecture. Older Rack ports called Haxe directly from `Module::process()` under a mutex; that approach is now historical and should not be copied.
 
-**Reference implementations:** all six modules under `derivatives/vcvrack/` — `gbloink`, `zewp`, `kdiagram`, `tileland`, `timeslider`, `goldenpond` (each: Makefile, `src/`, `haxe/`, `res/`, `plugin.json`).
+**Reference implementations:** the six modules in `apps/<app>/rack/`: `gbloink`, `zewp`, `kdiagram`, `tileland`, `timeslider` and `goldenpond`. Each has a `Makefile`, `src/`, `res/` and `plugin.json`. Shared Rack code and scripts are in `core/rack/`.
 
 ---
 
 ## 1. What stays in Haxe vs what you rewrite
 
-| Keep in `Source/` (platform-independent) | Implement in Rack (C++ / widgets) |
+| Keep in Haxe (`core/haxe/`, `apps/<app>/haxe/`) | Implement in Rack (C++ / widgets) |
 |----------------------------------------|-------------------------------------|
 | Sequencer state, `advanceTime`, event queue | Shared native control runner, Rack output adapter, jack voltages |
 | `IControlPanel` / `ISequencerControl` entry points (`mouseDown`, `newValue`, …) | Rack UI maps mouse/params to bounded runner commands with **local coordinates** matching the OpenFL “world” space |
@@ -23,15 +23,15 @@ This is a **practical companion** to the Rack plan and the consolidation documen
 
 ## 2. Repo layout for a new module
 
-Create a sibling of Gbloink, e.g. `derivatives/vcvrack/zewp/`:
+Create `apps/<app>/rack/` beside the app's other target shells (and add `:rack {}` to the app's `manifest.edn` targets):
 
-- `Makefile` — Rack build + hxcpp link (see §4).
+- `Makefile` — a few declarations (`WOC_MODULE`, `WOC_RUNNER_CPP`, `DISTRIBUTABLES += generated`), then `include ../../../core/rack/common/plugin.mk` (see §4).
 - `plugin.json` — unique plugin **slug** and module entry.
 - `src/` — only Rack glue (`plugin.cpp`, `YourModule.cpp`, …).
-- `generated/<Slug>.svg` — the panel, **generated** from `apps/<app>/rack.edn` + `rack.layla`; `res/` only for extra assets.
+- `generated/<Slug>.svg` — the panel, **generated** from `apps/<app>/rack.edn` + `rack.layla` (gitignored build output); `res/` only for extra assets.
 - hxcpp output is written under `build/vcvrack/<module>/<platform>/`; **do not hand-edit** generated C++; `clean` must delete the object directory when the Haxe graph changes.
 
-The module has no hand-written hxml. The generator writes `generated/rack/haxe/<app>.hxml` from the app's metadata: `Source`, `bridge/haxe` and `generated/rack/haxe` on the classpath, compiling `worldofcake.bridge.<Name>Harness` (see *Haxe build files* in `BUILD_INSTRUCTIONS.md`). `plugin.mk` finds it from `WOC_MODULE`. Legacy direct-Haxe facades have been removed; new work should extend the harness path instead.
+The module has no hand-written hxml. The generator writes `generated/rack/haxe/<app>.hxml` from the app's metadata: `core/haxe`, `apps/<app>/haxe` and `generated/rack/haxe` on the classpath, compiling `worldofcake.bridge.<Name>Harness` (see *Haxe build files* in `BUILD_INSTRUCTIONS.md`). `plugin.mk` finds it from `WOC_MODULE`. Legacy direct-Haxe facades have been removed; new work should extend the harness path instead.
 
 ---
 
@@ -39,8 +39,8 @@ The module has no hand-written hxml. The generator writes `generated/rack/haxe/<
 
 Each Rack module should use the shared runner boundary:
 
-- Haxe harness class under `bridge/haxe/worldofcake/bridge/`.
-- Native app runner under `bridge/native/*ControlRunner.*`.
+- Haxe harness class `worldofcake.bridge.<App>Harness`: for a new app in `apps/<app>/haxe/worldofcake/bridge/` (the six older apps' harnesses are still in `core/haxe/worldofcake/bridge/`).
+- Native app runner in `apps/<app>/native/` (`<App>ControlRunner.*`, `<App>BridgeTypes.h`, `<App>ControlIds.h`), on the shared `core/native/`.
 - Shared `ControlThread`, bounded queues, prepared events, control snapshots, visual snapshots, and persistence mailboxes.
 - Rack `process()` enqueues host commands and consumes prepared native data. It does not enter Haxe.
 - Rack playfield widgets enqueue GUI commands and draw from copied visual snapshots. They do not inspect live Haxe objects.
@@ -55,13 +55,15 @@ When you add new core features, extend the Haxe model and harness first, then wi
 
 ## 4. Makefile essentials (Linux and Windows)
 
-On Windows, use `derivatives/vcvrack/build-rack-windows.ps1`. It invokes Haxe from PowerShell, where the installed haxelib configuration is available, and invokes Rack's Makefile through the MSYS2 MinGW64 shell. Do not try to compile Rack plugins directly from ordinary PowerShell with Microsoft C++: the official Rack Windows SDK build uses MSYS2/MinGW.
+On Windows, use `core/rack/build-rack-windows.ps1`. It invokes Haxe from PowerShell, where the installed haxelib configuration is available, and invokes Rack's Makefile through the MSYS2 MinGW64 shell. Do not try to compile Rack plugins directly from ordinary PowerShell with Microsoft C++: the official Rack Windows SDK build uses MSYS2/MinGW.
 
 The installed Rack host is currently 2.6.4, so Windows builds use the matching `Rack-SDK-2.6.4-win-x64`. Linux remains on the historical 2.6.6 SDK. Makefiles select the SDK, platform defines, and hxcpp object directory (`mingw64` or `linux64`) by host OS.
 
-GCC 16 requires the local hxcpp 4.3.2 compatibility adjustment documented in `docs/WINDOWS_DEVELOPMENT.md`.
+GCC 16 works with stock hxcpp 4.3.2: the Windows build passes `-D HXCPP_NO_CPP11` (`core/rack/common/platform-windows.mk`); see `BUILD_INSTRUCTIONS.md`.
 
-**`RACK_DIR`** must be a path **without spaces** (GNU Make `include` and linker `-L` break otherwise). From `derivatives/vcvrack/<app>/`, use a **relative** path like `../../Rack-SDK-2.6.6-lin-x64/Rack-SDK`.
+**`RACK_DIR`** must be a path **without spaces** (GNU Make `include` and linker `-L` break otherwise). The platform `.mk` files default it to a **relative** path into `cache/` (from `apps/<app>/rack/`: `../../../cache/Rack-SDK-2.6.6-lin-x64/Rack-SDK`), where the build scripts download the SDK.
+
+The shared `core/rack/common/plugin.mk` already handles the points below; they matter if you change it.
 
 **`HXCPP`:** `haxelib path hxcpp` prints multiple lines—use **line 1 only** as the include root (e.g. `sed -n '1p'`).
 
@@ -69,9 +71,9 @@ GCC 16 requires the local hxcpp 4.3.2 compatibility adjustment documented in `do
 
 **Link every hxcpp object:** after `plugin.mk`, the real link rule must depend on **all** `native/obj/linux64/*.o`, including **`___main__.o`** (defines `__hxcpp_lib_main`). Plain `OBJECTS +=` after `compile.mk` often **does not** update link prerequisites—use a pattern like `$(TARGET): $(HXCPP_LINK_OBJS)` with a shell `find native/obj/linux64 -name '*.o'` (use **relative** paths from the plugin dir if the checkout path contains spaces).
 
-**`clean`:** remove `native/obj` as well as Rack’s `build/` and `dist/`, or stale `.o` will cause missing symbols or duplicate `__main__` confusion.
+**`clean`:** remove the hxcpp objects (`build/vcvrack/<module>/<platform>/native/obj`) as well as Rack’s build and dist directories, or stale `.o` will cause missing symbols or duplicate `__main__` confusion. `plugin.mk`'s `clean` removes the module's whole `build/vcvrack/<module>/<platform>/` tree.
 
-**Wrapper:** `derivatives/vcvrack/build_module.sh <dir>` and `build_all.sh` exist to run `make` from the right place.
+**Wrapper:** `core/rack/build_module.sh <app>` and `core/rack/build_all.sh` run `make` from the right place (and fetch the SDK); `core/rack/install_linux_local.sh` builds and installs every module.
 
 ---
 
@@ -131,6 +133,7 @@ Document the mapping in a small `OUTPUTS.md` next to the module.
 - **Clip drawing** with `nvgScissor` so balls/blocks don’t paint outside the widget; optionally clamp block bounds in Haxe to the play rectangle.
 - **Screws:** `ScrewSilver` at standard positions from the SDK helper pattern.
 - **Controls:** `componentlibrary.hpp` gives knobs and switches; there is **no HTML dropdown**—use snap knobs, `CKSSThree`, or **context menus** (`helpers.hpp` / `createIndexSubmenuItem`) for long option lists.
+- **Pop-ups:** Rack modules don't float panels. A pop-up page (`POPUPS.md`) is shown as a context menu (`:presentation :menu` in `rack.edn`), built from the page's parts in order; the curve editor's is `core/rack/common/WocRackCurveMenu.hpp`.
 
 ---
 
@@ -138,11 +141,11 @@ Document the mapping in a small `OUTPUTS.md` next to the module.
 
 - [ ] **`RACK_DIR`** path has **no spaces** (or use relative SDK path).
 - [ ] **Full hxcpp `.o` set** linked, including **`___main__.o`**.
-- [ ] **`plugin.cpp`** calls `__hxcpp_lib_main()` once before any Haxe use.
+- [ ] **`plugin.cpp`** boots hxcpp with `worldofcake::bridge::bootHaxeRuntime()` (`core/native/HaxeRuntimeBoot.h`) in `init()`, never `__hxcpp_lib_main()` directly.
 - [ ] **No direct Haxe calls** from `process()` or Rack drawing code.
 - [ ] **Param sync** runs on **`process()`** by queue/mailbox, not only `step()`.
 - [ ] **No OpenFL** imports in the transpiled Haxe surface.
-- [ ] **`clean`** clears **`native/obj`** when Haxe exports change.
+- [ ] **`clean`** clears the module's hxcpp objects when Haxe exports change.
 - [ ] **Event routing** uses the right `data1` / `data2` fields for your app.
 - [ ] **Snapshot-only apps:** if Rack publishes state snapshots instead of consuming Haxe `Event` objects, add an explicit `discardPendingEvents()` call after each model step; never allow an unconsumed event array to grow indefinitely.
 - [ ] **Event/queue lifecycle:** every generated-event stream and every bounded SPSC queue has a defined consumer, bounded drain/coalescing policy, observable depth/drop counters, and an explicit safe behavior under pressure; no producer may leave a queue permanently clogged.
@@ -155,17 +158,17 @@ Document the mapping in a small `OUTPUTS.md` next to the module.
 
 ## 11. Build noise
 
-A full build may emit **many GCC warnings** from **hxcpp headers** (`-Wreorder`, `-Wsuggest-override`, etc.). That is **normal** and does not indicate bugs in `Source/` WoC logic. Warnings in **your** `src/*.cpp` glue are worth fixing.
+A full build may emit **many GCC warnings** from **hxcpp headers** (`-Wreorder`, `-Wsuggest-override`, etc.). That is **normal** and does not indicate bugs in WoC's Haxe logic. Warnings in **your** `src/*.cpp` glue are worth fixing.
 
 ---
 
 ## 12. Next app: minimal task order
 
 1. Start from the current runner-based module shape, not the old direct-Haxe facade shape.
-2. Add or extend the app harness under `bridge/haxe/worldofcake/bridge/`.
-3. Add the app runner under `bridge/native/`, sharing `ControlThread` and queue types.
-4. Generate (`generate.ps1 -App <app> -Target rack`), which writes the module's hxml; `haxe` → verify `native/` generated.
+2. Add or extend the app harness (`worldofcake.bridge.<App>Harness`, §3).
+3. Add the app runner in `apps/<app>/native/`, sharing `ControlThread` and queue types from `core/native/`.
+4. Write `rack.edn` (`:generate-views false`) and `rack.layla`, then generate (`./generate.sh <app> rack`), which writes the module's hxml, panel SVG and layout headers.
 5. Minimal `Module` that starts the runner and consumes snapshots/events; then add outputs, then full UI.
 6. Document jack semantics (`OUTPUTS.md`) and install path for the `.vcvplugin`.
 
-When two modules share the same C++ helpers (event→voltage, thread helpers), extract **`derivatives/vcvrack/common/`** and link both plugins against it—[`PLAN.md`](../derivatives/vcvrack/PLAN.md) §3.2.
+C++ helpers that more than one module needs go in **`core/rack/common/`** (`WocRackTiming`, `WocRackTransport`, `WocRackParamSync`, `WocRackStateJson`, `WocRackVoltage`, `WocRackCurveMenu`), which every module has on its include path—see [`PLAN.md`](../core/rack/PLAN.md) §3.2.

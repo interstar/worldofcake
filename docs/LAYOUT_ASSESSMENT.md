@@ -1,5 +1,7 @@
 # Codebase Layout Plan Assessment
 
+> **Historical document.** It predates the November 2026 reorganisation, so its paths are the old ones (`Source/`, `bridge/`, `derivatives/`, `layouts/`, `hxml/tests/`). `CODEBASE_LAYOUT.md` §5 maps them to the current layout.
+
 > Status: **reviewed and resolved**. Each issue and question below records what
 > was done in `docs/CODEBASE_LAYOUT.md` in response.
 

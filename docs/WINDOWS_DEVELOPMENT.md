@@ -1,10 +1,10 @@
 # WorldOfCake development on Windows
 
-Status: Stages 1–3 complete; all five WorldOfCake Layla/OpenFL migrations exist and the previews are in an active sizing/interaction/widget refinement pass, 26 August 2026.
+Status: every app has an OpenFL preview built from its `apps/<app>/` description (26 August 2026; paths updated for the `apps/` + `core/` layout, December 2026).
 
 ## Code generation
 
-Panels, control IDs, control metadata and model data are generated from `apps/<app>/` (and, for Goldenpond, `layouts/`) by the bundled generator JAR, `vendor/layla/worldofcake-laylagen.jar`. Only Java 11+ is needed. From the repository root:
+Panels, control IDs, control metadata and model data are generated from `apps/<app>/` (and the shared pop-up pages in `core/popups/`) by the bundled generator JAR, `vendor/layla/worldofcake-laylagen.jar`. Only Java 11+ is needed. From the repository root:
 
 ```powershell
 .\generate.ps1                     # every app, every target
@@ -12,17 +12,17 @@ Panels, control IDs, control metadata and model data are generated from `apps/<a
 .\generate.ps1 -Check              # verify the generated tree is current; write nothing
 ```
 
-Output goes to `generated\<target>\` (and Rack panels to `derivativescvrack\<app>\generated\`), is gitignored, and must not be hand-edited. See `BUILD_INSTRUCTIONS.md`.
+Output goes to `generated\<target>\` (and Rack panels to `apps\<app>\rack\generated\`), is gitignored, and must not be hand-edited. See `BUILD_INSTRUCTIONS.md`.
 
 To type-check and compile the generated OpenFL compositions through native C++:
 
 ```powershell
-haxelib run openfl build derivatives/openfl/project-gbloink.xml windows -debug
+haxelib run openfl build apps/gbloink/openfl/project.xml windows -debug
 ```
 
 ## Standalone visual previews
 
-Migrated applications have a standalone Windows OpenFL preview with MIDI/monitor output disabled. To build without opening a window:
+Every app has a standalone Windows OpenFL preview with MIDI/monitor output disabled. To build without opening a window:
 
 ```powershell
 .\run-openfl-preview.ps1 -App gbloink -BuildOnly
@@ -44,7 +44,7 @@ To launch and interact with one:
 .\run-openfl-preview.ps1 -App zewp
 ```
 
-The launcher selects the corresponding `project-<app>.xml`. Previews suppress MIDI/monitor output but run the real application model and interaction code. Their playfield rendering should retain parity with Rack for shared state, palette, coordinate orientation, and interaction; Rack-specific panel chrome is intentionally outside that requirement.
+The launcher builds `apps\<app>\openfl\project.xml`. Previews suppress MIDI/monitor output but run the real application model and interaction code. Their playfield rendering should retain parity with Rack for shared state, palette, coordinate orientation, and interaction; Rack-specific panel chrome is intentionally outside that requirement.
 
 Each project file declares the generated panel's initial client dimensions. `ResponsivePanelHost` then treats those dimensions as the design resolution: it scales the complete panel uniformly on resize, centers/letterboxes it when aspect ratios differ, and maps stage pointer coordinates back into design coordinates. Do not resize component coordinate mappers independently of their drawing and input paths.
 
@@ -53,7 +53,7 @@ The current `SemanticSelect` OpenFL proofs are:
 - K-Diag: coloured segmented R/G/B cursor selector, synchronized with keys 1–3;
 - Gbloink: compact previous/current/next scale selector displaying the current scale name.
 
-Choice values, labels, colours, defaults, and presentation hints live in the application-owned EDN; Layla owns only the semantic region and composition. The latest selector code passes OpenFL HTML5 compilation. A Windows native rebuild requires all running preview processes to be closed because they share and lock `derivatives\openfl\Export\windows\bin\lime.ndll`.
+Choice values, labels, colours, defaults, and presentation hints live in the application-owned EDN; Layla owns only the semantic region and composition. The latest selector code passes OpenFL HTML5 compilation. A Windows native rebuild requires all running preview processes to be closed because a running preview locks its `apps\<app>\openfl\Export\windows\bin\lime.ndll`.
 
 ## Verified toolchain
 
@@ -68,7 +68,7 @@ Choice values, labels, colours, defaults, and presentation hints live in the app
 OpenFL and Lime were initially absent and were restored at the versions recorded by the previous Linux build. The updated Gbloink application passes a Windows HTML5 smoke build with:
 
 ```powershell
-haxelib run lime build derivatives/openfl/project-gbloink.xml html5 -debug
+haxelib run lime build apps/gbloink/openfl/project.xml html5 -debug
 ```
 
 ## Run the headless model and bridge tests
@@ -91,11 +91,11 @@ Build with hxcpp and run the native Windows executable:
 .\build-headless.ps1 -Target native
 ```
 
-The command runs every suite under `hxml/tests/` (interpreted `--interp` suites, then hxcpp `-cpp` suites). Native executables are generated in corresponding `build\headless-*\` directories. The generated hxcpp trees and executables are build products and should not be hand-edited.
+The command runs every suite in `core/test/` and in each included app's `apps/<app>/test/` (interpreted `--interp` suites, then hxcpp `-cpp` suites). Native executables are generated in corresponding `build\headless-*\` directories. The generated hxcpp trees and executables are build products and should not be hand-edited.
 
-The combined C++ harness is generated under `build\native-harness\`. Its maintained source is `test\native\GbloinkHarness.cpp`. Reusable native code lives under `bridge\native`.
+The combined C++ harness is generated under `build\native-harness\`. Its maintained source is `apps\gbloink\test\native\GbloinkHarness.cpp`. Reusable native code lives under `core\native`, each app's runner under `apps\<app>\native`.
 
-`ControlThread` supplies the common background lifecycle for all three applications. It attaches its worker to hxcpp once, advances the Haxe model at a configured control cadence, and is stopped and joined before the Haxe object is destroyed. `GbloinkControlRunner`, `TimeSliderControlRunner`, and `TileLandControlRunner` can also be pumped manually by tests or a future host integration.
+`ControlThread` supplies the common background lifecycle for every app. It attaches its worker to hxcpp once, advances the Haxe model at a configured control cadence, and is stopped and joined before the Haxe object is destroyed. `GbloinkControlRunner`, `TimeSliderControlRunner`, and `TileLandControlRunner` can also be pumped manually by tests or a future host integration.
 
 Both runners accept bounded commands and publish UI-safe visual snapshots. Each runner has two explicit SPSC input queues: `GUI/message thread -> control thread` and `host/audio thread -> control thread`. The control thread drains host commands first and then GUI commands before advancing the model. Each queue has its own drop counter and high-water measurement, so GUI traffic cannot consume capacity reserved for MIDI, clock, reset, or other host events and queue pressure remains observable.
 
@@ -142,20 +142,20 @@ Interactive Gbloink still uses normal runtime randomness by default. Tests injec
 The Windows Rack environment was established on 26 August 2026:
 
 - installed host: Rack Free 2.6.4, `C:\Program Files\VCV\Rack2Free`;
-- matching SDK: `derivatives\Rack-SDK-2.6.4-win-x64\Rack-SDK`;
+- matching SDK: `cache\Rack-SDK-2.6.4-win-x64\Rack-SDK` (downloaded by `core\rack\build-rack-windows.ps1`);
 - compiler environment: MSYS2 MinGW64 under `C:\msys64`;
 - Haxe/hxcpp: Haxe 4.3.6 and hxcpp 4.3.2 under `C:\HaxeToolkit\haxe`.
 
 MSYS2 currently supplies GCC 16.2. hxcpp 4.3.2's MinGW toolchain pairs `-std=c++11` with `-U__STRICT_ANSI__`, which GCC 16's libstdc++ rejects. The Rack build passes `-D HXCPP_NO_CPP11`, so hxcpp adds no `-std` flag and GCC uses its default GNU dialect (as on Linux); stock hxcpp needs no local edit.
 
-From `derivatives\vcvrack`, build and package Gbloink with:
+From the repository root, build and package Gbloink with:
 
 ```powershell
-.\build-rack-windows.ps1 -Module gbloink -Clean -Package
+.\core\rack\build-rack-windows.ps1 -Module gbloink -Clean -Package
 ```
 
-Use `-Install` instead of `-Package` to package and copy the plugin to Rack's user plugin directory. The verified first package is `gbloink\dist\WorldOfCake-Gbloink-2.0.1-win-x64.vcvplugin`.
+Use `-Install` instead of `-Package` to package and copy the plugin to Rack's user plugin directory. The package is written to `build\vcvrack\gbloink\windows\dist\WorldOfCake-Gbloink-2.0.1-win-x64.vcvplugin`.
 
-All six module Makefiles use the shared `derivativescvrack\common\plugin.mk` and the asynchronous native-runner boundary, on Windows and Linux. `build-rack-windows.ps1` accepts `gbloink`, `goldenpond`, `kdiagram`, `tileland`, `timeslider` and `zewp`; see `WINDOWS_DEVELOPMENT-rack.md` for the full Rack workflow.
+All six module Makefiles (`apps\<app>\rack\Makefile`) use the shared `core\rack\common\plugin.mk` and the asynchronous native-runner boundary, on Windows and Linux. `build-rack-windows.ps1` accepts any app whose manifest lists a Rack target (`gbloink`, `goldenpond`, `kdiagram`, `tileland`, `timeslider`, `zewp`); see `WINDOWS_DEVELOPMENT-rack.md` for the full Rack workflow.
 
 Each Rack panel has its own layout (`apps/<app>/rack.layla` and `rack.edn`, portrait-oriented). The EDN owns HP width, panel geometry, Rack widget choices, labels, ports and drawing style; the generator emits the panel SVG (text as paths) and a C++ layout header that the module places its widgets from. Custom NanoVG playfield rendering and module behaviour remain maintained code. See `WRITING_WOC_APPS.md` §9.

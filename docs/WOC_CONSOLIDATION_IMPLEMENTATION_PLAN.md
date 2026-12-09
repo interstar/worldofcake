@@ -1,5 +1,7 @@
 # WorldOfCake Consolidation Implementation Plan
 
+> **Historical document.** It predates the November 2026 reorganisation, so its paths are the old ones (`Source/`, `bridge/`, `derivatives/`, `layouts/`, `hxml/tests/`). `CODEBASE_LAYOUT.md` §5 maps them to the current layout.
+
 Status: active implementation roadmap. Stages 1, 2, and 3 are complete. The shared Rack runner boundary is in use, Linux and Windows Rack build paths exist, and the Layla/EDN UI pipeline is operational for OpenFL plus all five Rack variants. Rack control/widget migration and VST/JUCE remain active work. Updated 15 September 2026.
 
 This plan turns the architectural decisions in `consolidate_woc_and_audio.md` into an ordered programme of work. It covers WorldOfCake sequencers, Layla-generated user interfaces, VCV Rack on Windows, and later VST3 builds. SandSonify is deliberately deferred and is not part of the active sequence below.

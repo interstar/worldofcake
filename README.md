@@ -7,28 +7,61 @@ In particular for writing generative simulations and interactive worlds that emi
 The framework and the sequencers are largely written in the [Haxe language](https://haxe.org/). This was chosen because of its ability to compile to many other languages and platforms. Especially C++, JS, Java and Python.
 
 WoC's main targets are currently :
-* [OpenFL](https://www.openfl.org/). A Haxe graphics toolkit in which we can prototype the interactivity. From Haxe/OpenFL we can also compile to browser-ready JS.
+* [OpenFL](https://www.openfl.org/). A Haxe graphics toolkit in which we can prototype the interactivity.
 * [JUCE](https://juce.com/) / VST. JUCE is the standard C++ framework for writing VST plugins for DAWs such as FL Studio and Ableton.
 * [VCV Rack](https://vcvrack.com/). Rack is a popular open-source virtual modular synthesizer. Again, the framework uses C++. 
+* The web: the apps compile to a plain JavaScript bundle, with Canvas2D panels and no OpenFL, which other web pages can embed.
 
 * [Strudel](https://strudel.cc/), the live-coding environment in the browser: [`for-distribution/strudel`](for-distribution/strudel/README.md) builds a Strudel with the WoC worlds (and [GoldenPond](https://github.com/interstar/golden-pond)) built in, whose patterns can play and read them.
 
 In future we will be looking into some of the new browser-based DAWs 
 
- 
+The apps are Gbloink, Goldenpond, K-Diagram, TileLand, TimeSlider and Zewp. More are being developed on the `incubator` branch.
 
-See the [architecture overview](docs/architecture.md) for architectural overview
+### How it fits together
 
+Each app lives in a vertical slice under `apps/<app>/`:
 
-`core/` holds shared code (Haxe framework under `core/haxe/`, native C++ bridge under `core/native/`); each app lives in a vertical slice under `apps/<app>/` (`haxe/`, `native/`, `openfl/`, `juce/`, `rack/`, `test/`).
+- its description: `app.edn` and per-target `<target>.edn` / `<target>.layla`;
+- `manifest.edn`, which declares the targets it is built for;
+- its code: `haxe/` and `native/`;
+- one folder per target shell: `openfl/`, `juce/`, `rack/`, `web/`;
+- its tests: `test/`.
 
-Each app declares the targets it is built for in `apps/<app>/manifest.edn`; the build scripts read the manifests, so adding or removing an app folder needs no other change (see [docs/WRITING_WOC_APPS.md](docs/WRITING_WOC_APPS.md)). `for-distribution/` holds distributions that combine WoC with other projects: currently Strudel.
+`core/` holds everything shared, under the same keys:
 
-Target-specific shared infrastructure lives under `core/<target>/` (`openfl/`, `juce/`, `rack/`); fetched SDK caches live under `cache/`. 
+- the Haxe framework in `core/haxe/`;
+- the native C++ bridge in `core/native/`;
+- shared target infrastructure in `core/openfl/`, `core/juce/`, `core/rack/` and `core/web/`;
+- shared pop-ups in `core/popups/`;
+- the app-inclusion scripts in `core/scripts/`.
 
+The build scripts read the app manifests, so adding or removing an app folder needs no other change.
 
+Panels, control IDs, control metadata and Rack panel SVGs are generated from each app's EDN and Layla layouts by the generator in `laylagen/`. Its prebuilt JAR is committed in `vendor/layla/`, so generating needs only Java. Generated code goes to `generated/`, and fetched SDKs go to `cache/`; both are gitignored. `for-distribution/` holds distributions that combine WoC with other projects: currently Strudel.
 
-I'm putting this on github and gitlab just to have a public URL for the code right now. It is not very well documented, so get in touch if you're interested in working with WoC.
+### Getting started
+
+On Linux, with Java 11+, Haxe 4.3 (haxelib set up) and Neko installed:
+
+```bash
+./generate.sh all all          # generate every app for every target
+./runapp timeslider            # build and run one app's OpenFL preview
+core/rack/build_module.sh timeslider install   # build and install one VCV Rack module
+./rebuild_all_linux.sh         # everything: generate, test, OpenFL, web, Rack
+```
+
+On Windows, `generate.ps1`, `run-openfl-preview.ps1` and `rebuild_all_windows.ps1` do the same, and `rebuild_all_windows.ps1` also builds the JUCE plugins. [`docker/`](docker/DOCKER_DEVELOPMENT.md) has a Linux build environment.
+
+### Documentation
+
+- [Writing WoC apps](docs/WRITING_WOC_APPS.md): the definitive guide.
+- [Build instructions](docs/BUILD_INSTRUCTIONS.md): every target, every platform.
+- [Codebase layout](docs/CODEBASE_LAYOUT.md): where everything lives.
+- [Architecture](docs/architecture.md): the framework's contracts and the native boundary.
+- [Apps and targets](docs/APP_TARGETS.md), [Pop-ups](docs/POPUPS.md).
+
+I'm putting this on github and gitlab just to have a public URL for the code right now. The documentation is still uneven, so get in touch if you're interested in working with WoC.
 
 ### AI Disclosure
 

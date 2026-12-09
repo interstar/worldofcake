@@ -16,6 +16,8 @@ This document describes how one WorldOfCake app (TimeSlider, Gbloink, …) is de
 
 ### Where we were
 
+(Before `apps/`; these paths no longer exist.)
+
 | Source | Drove |
 | --- | --- |
 | `layouts/openfl/<app>.layla` + `.edn` | the OpenFL panel; the JUCE panel (borrowed); every control ID; the C++ control metadata (also used by Rack for knob ranges); control outputs; TimeSlider's track list |
@@ -56,11 +58,13 @@ apps/
     juce.layla       ; optional: inherited from openfl when absent
     rack.edn         ; Rack overlay (patch bay, CV sockets, :model {:lanes 4})
     rack.layla
+    web.edn          ; {:extends :openfl ...} with the web widgets (§8a)
+    manifest.edn     ; which targets the app is built for (§4a)
   gbloink/
     ...
 ```
 
-`layouts/openfl/` and `layouts/rack/` are replaced by `apps/`. Rack's former EDN schema (`:rack-components`, `:patch-bay`, `:module`) becomes ordinary keys of `rack.edn`.
+The app's code sits beside these files: `haxe/`, `native/`, one folder per target shell (`openfl/`, `juce/`, `rack/`, `web/`) and `test/`; see `CODEBASE_LAYOUT.md`. The old `layouts/openfl/` and `layouts/rack/` sources are gone; every app is in `apps/`. Rack's former EDN schema (`:rack-components`, `:patch-bay`, `:module`) becomes ordinary keys of `rack.edn`.
 
 ### App definition (sketch)
 
@@ -146,14 +150,19 @@ generated/
   rack/
     haxe/generated/<app>/...
     native/worldofcake/generated/<app>/...  ; control IDs, metadata, RackLayoutGenerated.h, RackOutputsGenerated.h
-derivatives/vcvrack/<module>/generated/<Slug>.svg   ; Rack panel SVG (where Rack's asset loader expects it)
+  web/
+    haxe/generated/<app>/...            ; as openfl, with the web widgets (§8a)
+  apps/apps.{sh,json,cmake}             ; the app registry, from the manifests (§4a)
+apps/<app>/rack/generated/<Slug>.svg    ; Rack panel SVG (where Rack's asset loader expects it)
 ```
 
-`generated/` is gitignored build output. `Source/generated/` and `bridge/native/worldofcake/generated/` are retired.
+Apps whose controls open pop-ups also get their pop-up layouts: `<App>PopupsGenerated` in the Haxe tree and `popup::Layout`s in the C++ control metadata (`POPUPS.md`).
+
+`generated/` and `apps/*/rack/generated/` are gitignored build output.
 
 **Models work in an abstract space; layouts are for views only.** A model never reads generated panel geometry (no `*LayoutGenerated` import in model code). A TimeSlider lane is a value from 0 (bottom) to 1 (top), and a click arrives in the lane's own space: x is the travel-time fraction, y the target. Each view decides where lanes go: OpenFL from the composition's `TRACK_RECTS`, JUCE from `kLaneRegions` in `LayoutGenerated.h`, Rack by spreading its lanes across its play area. The model's own data (lane count, track/channel/CC/label control IDs, colours, travel times) is generated without a layout as `TimeSliderTracksGenerated` (Haxe) and `kLanes`/`kLaneCount` (C++ metadata).
 
-**`:generate-views false`.** A target that draws its panel with a separate generator (Rack: `rack.layla` in Rack's schema) still needs the app's model code: control IDs, control metadata and model data. With `:generate-views false` in its overlay, the generator renders only that, from the resolved config alone, with control IDs in *model order*: plain components by ID, then repeated components lane by lane. No view classes are generated for that tree. Apps not yet migrated generate every tree's app code from their OpenFL pair.
+**`:generate-views false`.** A target that draws its panel with a separate generator (Rack: `rack.layla` in Rack's schema) still needs the app's model code: control IDs, control metadata and model data. With `:generate-views false` in its overlay, the generator renders only that, from the resolved config alone, with control IDs in *model order*: plain components by ID, then repeated components lane by lane. No view classes are generated for that tree. Every app's `rack.edn` sets it.
 
 Package and namespace names are identical in every tree (`generated.timeslider`, `worldofcake::metadata::timeslider`), so maintained code is written once; which tree it sees is decided by the build.
 
@@ -166,10 +175,11 @@ Every build has the same two stages:
 
 | Target | Haxe classpath | C++ include path | Driven by |
 | --- | --- | --- | --- |
-| OpenFL | `Source`, `generated/openfl/haxe` | — | `run-openfl-preview.ps1` (`derivatives/openfl/project-<app>.xml`) |
-| Headless tests | `Source`, `generated/openfl/haxe` | `generated/openfl/native` (native tests) | `build-headless.ps1` |
-| JUCE/VST3 | `Source`, `bridge/haxe`, `generated/juce/haxe` | `bridge/native`, `generated/juce/native` | `derivatives/juce/build-windows.ps1` (generated `generated/juce/haxe/<app>.hxml`) |
-| VCV Rack | `Source`, `bridge/haxe`, `generated/rack/haxe` | `bridge/native`, `generated/rack/native` | `derivatives/vcvrack/build-rack-windows.ps1`, `build_module.sh` (generated `generated/rack/haxe/<app>.hxml`) |
+| OpenFL | `core/haxe`, `apps/<app>/haxe`, `generated/openfl/haxe` | — | `runapp`, `run-openfl-preview.ps1` (`apps/<app>/openfl/project.xml`) |
+| Headless tests | `core/haxe`, `apps/<app>/haxe`, `generated/openfl/haxe` | `core/native`, `generated/openfl/native` (native tests) | `core/test/*.hxml`, `apps/<app>/test/*.hxml`; `build-headless.ps1`, `rebuild_all_*` |
+| JUCE/VST3 | `core/haxe`, `apps/<app>/haxe`, `generated/juce/haxe` | `core/native`, `apps/<app>/native`, `generated/juce/native` | `core/juce/build-windows.ps1` (generated `generated/juce/haxe/<app>.hxml`) |
+| VCV Rack | `core/haxe`, `apps/<app>/haxe`, `generated/rack/haxe` | `core/native`, `apps/<app>/native`, `generated/rack/native` | `core/rack/build_module.sh`, `core/rack/build-rack-windows.ps1` (generated `generated/rack/haxe/<app>.hxml`) |
+| Web | `core/haxe`, `core/web/haxe`, `apps/<app>/haxe`, `apps/<app>/web/haxe`, `generated/web/haxe` | — | `core/web/build-web.sh` (`core/web/woc-web.hxml`) |
 
 The generator writes each app's hxcpp build file for JUCE and Rack from its metadata, with that target's tree on the classpath, so the VST compiles against the JUCE tree and the Rack module against the Rack tree. See *Haxe build files* in `BUILD_INSTRUCTIONS.md`.
 
@@ -178,16 +188,16 @@ A single generation entry point covers every combination:
 ```powershell
 .\generate.ps1 -App all -Target all          # generate everything
 .\generate.ps1 -App timeslider -Target juce  # one app, one target
-.\generate.ps1 -Check                        # verify, write nothing
+.\generate.ps1 -App all -Target all -Check    # verify, write nothing
 ```
 
 ```bash
 ./generate.sh all all
 ./generate.sh timeslider juce
-./generate.sh --check
+./generate.sh all all --check
 ```
 
-Under the hood each call runs `worldofcake.laylagen.main` from `vendor/layla/worldofcake-laylagen.jar` with `--app apps/<app> --target <target> --output generated/<target>/haxe --native-output generated/<target>/native`; for Rack it also runs the Rack metadata and layout generators, which write the panel SVG into `derivatives/vcvrack/<module>/generated/`.
+Under the hood each call runs `worldofcake.laylagen.main` from `vendor/layla/worldofcake-laylagen.jar` with `--app apps/<app> --target <target> --output generated/<target>/haxe --native-output generated/<target>/native`; for Rack it also runs the Rack metadata and layout generators, which write the panel SVG into `apps/<app>/rack/generated/`.
 
 ## 7. Consequences
 
@@ -205,14 +215,14 @@ TimeSlider is the pilot. Phases:
 1. **Overlays** (done): `apps/<app>/` sources, deep merge and `:extends`, generator `--app/--target`; TimeSlider migrated with identical output.
 2. **Per-target trees** (done): `generated/<target>/` outputs for every app; OpenFL, headless, JUCE and Rack builds (each with a generated `.hxml` per app) use their own tree; the shared generated directories are retired.
 3. **Repetition** (done): `:repeat`, `{n}`, palettes; TimeSlider's model moves to an abstract 0..1 lane space and becomes 4 lanes in Rack and 8 in the VST (and OpenFL, which the VST follows). State v5 stores lane values; older pixel states convert on load.
-4. **Remaining apps**: Gbloink now uses `apps/gbloink/`, including its JUCE-only Visual effects toggle and Rack schema. TileLand and Zewp now use `apps/tileland/` and `apps/zewp/`: each has a fixed world declared in `app.edn` (`:model {:world-width .. :world-height ..}`, generated as `<App>ModelGenerated` and `metadata::<app>::model`) rather than taking its size from the panel, and its Rack panel (controls, sockets, outlined text) is generated. Move Goldenpond and K-Diagram to `apps/` and retire the remaining `layouts/` sources.
-5. **Check**: the build fails if model code imports a `*LayoutGenerated` class.
+4. **Remaining apps**: Gbloink now uses `apps/gbloink/`, including its JUCE-only Visual effects toggle and Rack schema. TileLand and Zewp now use `apps/tileland/` and `apps/zewp/`: each has a fixed world declared in `app.edn` (`:model {:world-width .. :world-height ..}`, generated as `<App>ModelGenerated` and `metadata::<app>::model`) rather than taking its size from the panel, and its Rack panel (controls, sockets, outlined text) is generated. Goldenpond and K-Diagram are in `apps/` too, and `layouts/` is gone (done).
+5. **Check** (not yet): the build should fail if model code imports a `*LayoutGenerated` class.
 
-Until phase 4 completes, `generate.ps1`/`generate.sh` handle migrated apps from `apps/` and not-yet-migrated apps from `layouts/`, so the build commands in `BUILD_INSTRUCTIONS.md` are the same for every app throughout.
+The repository was then reorganised around `apps/<app>/` slices and `core/` (`CODEBASE_LAYOUT.md`), and apps came to declare themselves in manifests (§4a).
 
 ## 8a. Web target (plain JS, for Strudel)
 
-A `web` target compiles models to plain JavaScript with **no OpenFL/Lime**, for hosts such as the Strudel integration (`wocstrudel`). Currently Gbloink, K-Diagram and TimeSlider.
+A `web` target compiles models to plain JavaScript with **no OpenFL/Lime**, for hosts such as the Strudel integration (`for-distribution/strudel/`). Currently Gbloink, K-Diagram and TimeSlider.
 
 - **Overlay:** `apps/<app>/web.edn` extends `:openfl`, so the web panel follows the OpenFL/VST layout and config (8 TimeSlider lanes, not Rack's 4). It only sets three `:application` keys: `:widget-package "worldofcake.web.ui"` (the composition imports the Canvas2D widgets instead of `worldofcake.ui`'s OpenFL ones, same constructors), `:view-package "<app>.web"` and `:view-class "<App>WebView"`. `./generate.sh <app> web` writes `generated/web/`; apart from the composition's imports it is identical to the OpenFL output (laylagen test `web-panels-use-the-web-widgets-and-view`).
 - **Sources:** `core/web/haxe/worldofcake/web/` (shared, `WebSupport`) and `apps/<app>/web/haxe/<app>/web/<App>Web.hx`. Each `<App>Web` extends the app's bridge harness and adds `drainEvents()` (plain JS event objects, note-ons carrying `duration`), `outputs()` (published control output values), and `snapshot()` (plain render state).

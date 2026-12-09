@@ -1,10 +1,12 @@
 # Consolidating WorldOfCake and Audio Applications
 
+> **Historical document.** It predates the November 2026 reorganisation, so its paths are the old ones (`Source/`, `bridge/`, `derivatives/`, `layouts/`, `hxml/tests/`). `CODEBASE_LAYOUT.md` §5 maps them to the current layout.
+
 > 2026-10-28: The current audio work deliberately supersedes the earlier
 > separate-framework / C++-only SandSonify simulation assumptions below.
 > Audio is an optional WorldOfCake capability; Haxe may run simulations and
 > publish native-owned snapshots to C++ DSP. See
-> [AUDIO_FRAMEWORK_IMPLEMENTATION.md](AUDIO_FRAMEWORK_IMPLEMENTATION.md) for
+> `AUDIO_FRAMEWORK_IMPLEMENTATION.md` (on the `incubator` branch) for
 > the agreed contracts, implementation status and remaining work. Historical
 > inventory and earlier decisions below are retained as context.
 

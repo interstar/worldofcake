@@ -12,3 +12,6 @@ cache/
 *.o
 *.obj
 *.exe
+generated/
+apps/*/rack/generated
+website/site

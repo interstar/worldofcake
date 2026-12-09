@@ -2,7 +2,7 @@
 
 > How to write an app (model, EDN, Layla, generators, targets, Rack panels and their text) is in [`WRITING_WOC_APPS.md`](WRITING_WOC_APPS.md). This document describes the architecture behind it.
 
-Updated: 2026-10-24
+Updated: 2026-12-09
 
 ## 1. Purpose and Design Direction
 
@@ -20,42 +20,68 @@ Core goals:
 
 ## 2. Top-Level Project Layout
 
-Important source areas:
+The repository has two symmetric groupings, `apps/<app>/` (one vertical slice per app) and
+`core/` (everything shared), which use the same subdirectory keys. `CODEBASE_LAYOUT.md` gives the
+full tree and the rules for where new code goes.
 
-- `Source/worldofcake/`: core Haxe framework primitives and interfaces.
-- `Source/worldofcake/ui/`: OpenFL-oriented UI components and shell bases (`ComponentWorldBase`, `OpenFLAppBase`, `PlayArea`, `Slider`, component plumbing).
-- `apps/<app>/`: each app's definition (`app.edn`) and per-target overlays and layouts (`<target>.edn`, `<target>.layla`); see `APP_TARGETS.md`. Apps not yet migrated still live in `layouts/`.
-- `generated/<target>/`: generated code, one tree per target (`openfl`, `juce`, `rack`): Haxe under `haxe/generated/<app>/`, C++ under `native/worldofcake/generated/`. Each target's build sees only its own tree. Not hand-edited.
-- `Source/<app>/`: app-specific Haxe code for the six current sequencers (`gbloink`, `zewp`, `kdiagram`, `tileland`, `timeslider`, `goldenpond`).
-- `Source/platform/`: simple instrumentation adapters such as `MonitorInstrument`.
-- `bridge/haxe/`: Haxe harness classes used by native runners.
-- `bridge/native/`: hand-written shared C++ native bridge code, including `ControlThread`, `ControlRunnerBase`, `SpscRingBuffer`, `StatePersistence`, bridge POD types (`WorldOfCakeBridgeTypes.h`), `HaxeRuntimeBoot`, `WorldOfCakeOutputMapping`, and the per-app `*ControlRunner` shells. Generated C++ is not here but in `generated/<target>/native/` (§6).
-- `layouts/openfl/`, `layouts/rack/`: the Layla/EDN sources of apps not yet moved to `apps/`.
-- `derivatives/vcvrack/`: VCV Rack module shells, Rack-specific panels/widgets, shared Rack build helpers, and install scripts.
-- `derivatives/juce/`: JUCE/VST3 module shells, shared JUCE helpers (`common/`), and the Windows JUCE build script.
-- `derivatives/openfl/`: OpenFL target shell — per-app `project-*.xml` Lime build descriptors and the OpenFL `Assets/` directory.
-- `derivatives/Rack-SDK-*/`: vendored VCV Rack SDKs (Linux and Windows) used by the Rack builds; local caches, not source.
+| Key | In `core/` | In `apps/<app>/` |
+| --- | --- | --- |
+| (top) | `grammar/` (the curve PEG grammar), `popups/` (shared pop-up pages, `POPUPS.md`), `scripts/` (`apps.sh`, `Apps.ps1`, `generate-curve-parser.sh`) | `manifest.edn` (what the app is built for, §2a), `app.edn` and per-target `<target>.edn` / `<target>.layla` (`APP_TARGETS.md`), `README.md` |
+| `haxe/` | the framework, package `worldofcake` (`ui/`, `curve/`, `bridge/`, `visuals/`), and `platform/` (`MonitorInstrument`) | the app's model, view, world and layout facade, package `<app>` |
+| `native/` | the shared C++ bridge (`ControlThread`, `ControlRunnerBase`, `HarnessControlRunner`, `SpscRingBuffer`, `StatePersistence`, `NoteOutputScheduler`, `WorldOfCakeBridgeTypes.h`, `WorldOfCakeOutputMapping.h`, `WorldOfCakePopupLayout.h`, `HaxeRuntimeBoot.h`) | the app's control runner (`<App>ControlRunner.*`), snapshot types (`<App>BridgeTypes.h`) and control-ID names (`<App>ControlIds.h`) |
+| `openfl/` | `Assets/` | `project.xml` (Lime) |
+| `juce/` | `CMakeLists.txt`, `build-windows.ps1`, `common/` (shared JUCE helpers) | `plugin.cmake` and the plugin's processor and editor |
+| `rack/` | build scripts (`build_module.sh`, `build_all.sh`, `install_linux_local.sh`, Windows wrappers), `common/` (`plugin.mk`, shared Rack helpers) | the module: `Makefile`, `plugin.json`, `src/`, `res/` |
+| `web/` | `build-web.sh`, `woc-web.hxml`, `haxe/worldofcake/web/` (Canvas2D widgets, `WebPanel`), `test/`, `play.html` | `haxe/<app>/web/` (the app's web world and view) |
+| `test/` | cross-app tests: `haxe/test/`, `native/*_test.cpp`, `*.hxml` | the app's tests: `haxe/test/`, `native/`, `*.hxml` |
+
+The per-app harnesses (`<App>Harness.hx`) are the one exception: they are still in
+`core/haxe/worldofcake/bridge/` beside the shared `SequencerHarness`, until their package is
+renamed (`CODEBASE_LAYOUT.md`, *Not done yet*).
+
+Outside those two:
+
+- `generated/`: gitignored generated output. `generated/<target>/` (`openfl`, `juce`, `rack`, `web`) holds Haxe under `haxe/generated/<app>/` and C++ under `native/worldofcake/generated/`; each target's build sees only its own tree (§6). `generated/apps/` is the app registry built from the manifests (§2a). Not hand-edited.
 - `laylagen/`: the WorldOfCake EDN→code generator source (Clojure under `src/worldofcake/laylagen/`, tests under `test/`), its `deps.edn`, the `package-worldofcake-laylagen.sh` rebuild script, and the `WorldOfCakeLaylagenMain.java` JAR launcher. Part of this project; tracked in git; see §6a.
-- `vendor/layla/`: prebuilt `worldofcake-laylagen.jar` and its SHA-256 — the self-contained distribution form of the generator (Layla parser + WoC generator + Clojure + Instaparse), committed so consumers need only a Java 11+ runtime. Rebuilt from `laylagen/` when the generator or the Layla language changes.
-- `test/native/`: native C++ harness and Rack stress tests (`GbloinkHarness.cpp`, `GoldenpondRackStress.cpp`, `run-goldenpond-rack-stress.sh`).
-- `build/`: generated/intermediate build output. Rack artifacts are isolated under `build/vcvrack/<module>/<platform>/`, JUCE/VST under `build/juce/`, and headless Haxe test output under `build/headless-*/`.
-- `hxml/tests/`: Haxe headless/native test descriptors (invoked with `haxe hxml/tests/...`). Distinct from the C++ unit tests under `bridge/native/tests/` and the native stress tests under `test/native/`.
+- `vendor/`: committed third-party files. `vendor/layla/` holds the prebuilt `worldofcake-laylagen.jar` and its SHA-256, the self-contained distribution form of the generator (Layla parser + WoC generator + Clojure + Instaparse), so consumers need only a Java 11+ runtime. It is rebuilt from `laylagen/` when the generator or the Layla language changes. `vendor/fonts/` holds the panel fonts.
+- `cache/`: gitignored downloads the build scripts fetch (the Rack SDK, JUCE on Windows).
+- `build/`: gitignored build output. Rack artifacts are isolated under `build/vcvrack/<module>/<platform>/`, JUCE/VST under `build/juce/`, the web bundle under `build/web/`, test executables under `build/tests/` and `build/headless-*/`.
+- `panel-editor/`: the browser panel editor for Layla/EDN panels.
+- `website/`: the project website and web previews (`website/make.py`).
+- `for-distribution/strudel/`: the Strudel integration (WoC panels inside the Strudel REPL).
+- `docs/`, `docker/`, `issues/`; top-level scripts (`generate.sh`/`.ps1`, `runapp`, `rebuild_all_linux.sh`, `rebuild_all_windows.ps1`, `build-headless.ps1`, `run-openfl-preview.ps1`, `makeweb.sh`).
 
-OpenFL app builds usually use the per-app project files, for example:
+Common entry points:
 
-- `lime build derivatives/openfl/project-gbloink.xml neko`
-- `lime build derivatives/openfl/project-kdiagram.xml neko`
-- `lime build derivatives/openfl/project-tileland.xml neko`
-- `lime build derivatives/openfl/project-timeslider.xml neko`
-- `lime build derivatives/openfl/project-zewp.xml neko`
+- `./runapp <app>` builds and runs one app's OpenFL preview (`lime test apps/<app>/openfl/project.xml neko`).
+- `core/rack/build_module.sh <app>` builds one Rack module; `core/rack/install_linux_local.sh` builds, packages and installs every Rack module into the local Rack plugin folder.
+- `BUILD_INSTRUCTIONS.md` has the rest.
 
-Rack builds use the module Makefiles via the shared include in `derivatives/vcvrack/common/plugin.mk`; `derivatives/vcvrack/install_linux_local.sh` builds/packages/installs all Linux Rack modules on this machine.
+## 2a. App manifests
+
+Which apps exist, and which targets each is built for, is declared by the apps themselves in
+`apps/<app>/manifest.edn`: id, name, description, `:status` (`:stable` or `:incubating`),
+`:requires` (external checkouts the app needs) and `:targets` with per-target options (the JUCE
+plugin name, the web entry class). No core header, build script or core test names an app.
+
+- `laylagen/src/worldofcake/laylagen/apps.clj` validates the manifests and writes the registry
+  `generated/apps/apps.{sh,json,cmake}`.
+- `core/scripts/apps.sh` and `core/scripts/Apps.ps1` apply the inclusion rules for the scripts:
+  stable apps always, incubating apps only with `WOC_INCUBATING=1`, and an app whose requirements
+  are missing is skipped with a note. Goldenpond `:requires #{:goldenpond}`, a GoldenPond library
+  checkout (`$GOLDENPOND_ROOT`, default `../goldenpond/goldenpond`; `WOC_GOLDENPOND=off` turns it off).
+- `core/juce/CMakeLists.txt` adds each included app's `juce/plugin.cmake`.
+
+The six stable apps on `main` are Gbloink, Goldenpond, K-Diagram, TileLand, TimeSlider and Zewp.
+Incubating apps (Galileo, Quantum, Sandsonify) and the audio framework they use are developed on
+the `incubator` branch. The schema and the steps for adding an app are in
+`WRITING_WOC_APPS.md` §4.0 and §11.
 
 ---
 
 ## 3. Core Contracts
 
-The main framework contracts are in `Source/worldofcake/` and `Source/worldofcake/ui/`.
+The main framework contracts are in `core/haxe/worldofcake/` and `core/haxe/worldofcake/ui/`.
 
 ### `ISequencer`
 
@@ -87,7 +113,7 @@ All apps define motion in real time, so the same knob position gives the same sp
 - Hosts pass the real time that elapsed since the previous call, never a nominal step: the native `ControlThread` measures it between wake-ups, OpenFL measures it with `haxe.Timer.stamp()`, and host-clocked runners (JUCE Gbloink, Goldenpond under a DAW) follow the host transport. A single step is capped at 0.25 s so a stall is not replayed at once.
 - Each app states its speeds in real units, and its knobs carry those units in the EDN metadata (`:unit`), on logarithmic ranges: Gbloink ball speed in play-area units/s (10–1000, default 120); K-Diagram cursor speed in network units/s (0.05–8, default 0.5); TileLand cursor speed in tiles/s (0.25–40, default 2); Zewp a speed multiplier over 240–480 units/s base speeds (0.1–4, default 1); TimeSlider travel time in seconds (0.5–120, log by click position).
 - Physics that needs fine steps declares `maxStepSeconds` (Gbloink and Zewp use `SequencerCore.PHYSICS_STEP_SECONDS`, 1 ms). `advanceTime` splits longer deltas into equal steps no larger than that, so collisions do not depend on the host's tick rate. Apps without collision physics advance analytically (K-Diagram) or split at their own event boundaries (TileLand tiles).
-- `test/TestRealTime.hx` runs every app for one second at 1 ms, 1/60 s and 100 ms host steps and requires the same result, plus absolute checks (a default Gbloink ball travels 120 units in a second; the fastest TimeSlider glide takes 0.5 s).
+- `core/test/haxe/test/TestRealTime.hx` runs every app for one second at 1 ms, 1/60 s and 100 ms host steps and requires the same result, plus absolute checks (a default Gbloink ball travels 120 units in a second; the fastest TimeSlider glide takes 0.5 s).
 
 Persistence JSON is deliberately app-owned. WoC standardizes the entry point and native/Rack transport, but each app writes its own serializer because generic Haxe JSON serialization of arbitrary structures caused Rack stability problems.
 
@@ -138,7 +164,7 @@ Musical output crosses the host boundary as `worldofcake.Event`, a plain data re
 | `ControlChange` | 1 | channel | controller | 7-bit value |
 | `NoteOff` | 2 | channel | note | — |
 
-`IInstrument.send(e:Event)` is the output-adapter contract; `Source/platform/MonitorInstrument.hx` is the trace-based reference adapter.
+`IInstrument.send(e:Event)` is the output-adapter contract; `core/haxe/platform/MonitorInstrument.hx` is the trace-based reference adapter.
 
 ### Control outputs
 
@@ -212,7 +238,7 @@ evaluator in C++. Tests: `core/test/test-curve-headless.hxml` and
 
 ### `SequencerCore`
 
-`Source/worldofcake/SequencerCore.hx` centralizes common sequencer lifecycle mechanics:
+`core/haxe/worldofcake/SequencerCore.hx` centralizes common sequencer lifecycle mechanics:
 
 - `currentTime` and event queue storage
 - `setPaused()` / `setMuted()` / `setTransportRunning()` and their queries, sharing one `flushOutput()` output-boundary helper
@@ -230,7 +256,7 @@ Apps extend `SequencerCore` and implement their own model advancement, JSON sche
 
 ### `ComponentWorldBase`
 
-`Source/worldofcake/ui/ComponentWorldBase.hx` centralizes OpenFL world mechanics:
+`core/haxe/worldofcake/ui/ComponentWorldBase.hx` centralizes OpenFL world mechanics:
 
 - window-to-panel mapper creation
 - component list storage
@@ -244,7 +270,7 @@ Concrete worlds still own app composition: creating the sequencer, creating the 
 
 ### `OpenFLAppBase`
 
-`Source/worldofcake/ui/OpenFLAppBase.hx` centralizes OpenFL `Main` boilerplate:
+`core/haxe/worldofcake/ui/OpenFLAppBase.hx` centralizes OpenFL `Main` boilerplate:
 
 - extends `Sprite`
 - waits for `ADDED_TO_STAGE`
@@ -293,6 +319,7 @@ Each app is defined once in `apps/<app>/app.edn` and adapted per target by an ov
 - app-local `*Layout.hx` files wrap generated layout constants and provide a stable app-facing layout API.
 - maintained app code should not import `*LayoutGenerated` directly. The intentional exception is the app-local `*Layout.hx` facade. Maintained behavior code may use generated control-ID classes directly or through temporary app-local aliases during migration.
 - app `World` classes may import generated `*CompositionGenerated` builders, because worlds are the OpenFL composition boundary.
+- pop-ups are Layla pages too: in a pages document the first page is the main panel and the others are pop-ups, configured under `:pages` in the EDN and opened by a control's `:opens`. Shared pop-ups (the curve editor) live once in `core/popups/`. The generator emits each opened page as a `PopupLayout` (Haxe, `<App>PopupsGenerated`) and a `popup::Layout` (C++, in the control metadata); widgets find their parts by kind. See `POPUPS.md`.
 
 ### Labelled containers and boxes
 
@@ -321,12 +348,12 @@ Targets: OpenFL compositions add a `PanelBox` before any control (so it sits beh
 
 Examples:
 
-- `Source/zewp/ZewpLayout.hx` wraps `generated.zewp.ZewpLayoutGenerated`.
-- `Source/timeslider/TimeSliderLayout.hx` wraps `generated.timeslider.TimeSliderLayoutGenerated` and generated TimeSlider track metadata. TimeSlider track objects store generated UIDs, while persisted state stores stable slot indexes.
+- `apps/zewp/haxe/zewp/ZewpLayout.hx` wraps `generated.zewp.ZewpLayoutGenerated`.
+- `apps/timeslider/haxe/timeslider/TimeSliderLayout.hx` wraps `generated.timeslider.TimeSliderLayoutGenerated` and generated TimeSlider track metadata. TimeSlider track objects store generated UIDs, while persisted state stores stable slot indexes.
 
 Rack uses target-specific Layla/EDN layout variants because Rack panels need different proportions, output sockets, and control idioms. The Rack pair is a second layout source of truth for the Rack panel: the Rack generator emits the panel SVG and native `ModuleWidget` layout from the same geometry. Rack EDN may define output jacks and other Rack-only metadata that has no OpenFL counterpart.
 
-All six current Rack modules have Rack Layla/EDN pairs (`apps/<app>/rack.*`, or `layouts/rack/` until migrated). Generation (`generate.ps1`/`generate.sh`, target `rack`) writes the panel SVG under `derivatives/vcvrack/<app>/generated/` and native layout and output headers under `generated/rack/native/worldofcake/generated/rack/`. Rack draws its own panel, so for a migrated app `rack.edn` sets `:generate-views false` and the generator renders only the app's model code (control IDs, metadata, and model data such as TimeSlider's lane count) from the resolved config; apps not yet migrated take theirs from their OpenFL pair. The generated SVG includes the Rack title/branding, all static text (as outlined paths) and panel-level visual regions; the native header supplies the geometry every Rack module places its params, sockets and play area from. No Rack module hard-codes panel positions. Rack-only output sockets remain in Rack EDN. Custom playfield drawing remains maintained C++.
+Every Rack module has its Rack Layla/EDN pair (`apps/<app>/rack.edn`, `rack.layla`). Generation (`generate.ps1`/`generate.sh`, target `rack`) writes the panel SVG under `apps/<app>/rack/generated/` and native layout and output headers under `generated/rack/native/worldofcake/generated/rack/`. Rack draws its own panel, so every `rack.edn` sets `:generate-views false` and the generator renders only the app's model code (control IDs, metadata, pop-up layouts, and model data such as TimeSlider's lane count) from the resolved config. The generated SVG includes the Rack title/branding, all static text (as outlined paths) and panel-level visual regions; the native header supplies the geometry every Rack module places its params, sockets and play area from. No Rack module hard-codes panel positions. Rack-only output sockets remain in Rack EDN. Custom playfield drawing remains maintained C++.
 
 All native control/layout C++ is generated from the Layla/EDN sources, never from the Haxe codebase. The generator emits, under each target's `generated/<target>/native/worldofcake/generated/`:
 
@@ -335,7 +362,7 @@ All native control/layout C++ is generated from the Layla/EDN sources, never fro
 - `juce/<app>/LayoutGenerated.h`: JUCE panel widget geometry from the app's `juce` target (which extends `openfl`).
 - `rack/<app>/<App>RackLayoutGenerated.h` and `<App>RackOutputsGenerated.h`: Rack panel geometry and output socket labels from the Rack Layla/EDN variant.
 
-The `generated/` trees are generated output (gitignored, as are `derivatives/vcvrack/*/generated/`) and are not hand-edited or treated as source. Only the surrounding hand-written files directly under `bridge/native/` (runners, queues, thread, persistence, POD types, mapping helpers) are maintained C++.
+The `generated/` trees are generated output (gitignored, as are `apps/*/rack/generated/`) and are not hand-edited or treated as source. The maintained C++ is the shared bridge in `core/native/` (queues, thread, persistence, POD types, mapping helpers) and each app's runner, snapshot types and control-ID names in `apps/<app>/native/`.
 
 ---
 
@@ -354,14 +381,15 @@ section describes the code that does it and how a build flows through it.
 | Path | Role |
 | --- | --- |
 | `src/worldofcake/laylagen/main.clj` | CLI entry (`worldofcake.laylagen.main`): parses `--app`/`--target`/`--output`/`--check`, resolves the `(app, target)` config via `targets`, chooses full vs model-only generation, attaches the target's hxcpp `.hxml`, and writes/checks the output trees. |
-| `src/worldofcake/laylagen/targets.clj` | Target resolution: reads `app.edn` + `<target>.edn`, follows the `:extends` chain, deep-merges overlays, expands `:repeat`/`{n}`/`[:palette …]`, and resolves `[:model k]` references. |
-| `src/worldofcake/laylagen/core.clj` | The main generator. `parse-and-generate` parses the Layla layout, validates the config (generator version, IDs, boxes, outputs), assigns control UIDs in layout order, and renders Haxe (composition, layout, control IDs, model) plus C++ (control IDs, control metadata, JUCE layout). `generate-model` renders only model/IDs/metadata, for `:generate-views false` targets such as Rack. Also emits the hxcpp `.hxml`. |
+| `src/worldofcake/laylagen/targets.clj` | Target resolution: reads `app.edn` + `<target>.edn`, follows the `:extends` chain, deep-merges overlays, expands `:repeat`/`{n}`/`[:palette …]`, and resolves `[:model k]` references. Merges the shared pop-up library (`core/popups/`) under the app's `:pages`. |
+| `src/worldofcake/laylagen/core.clj` | The main generator. `parse-and-generate` parses the Layla layout, validates the config (generator version, IDs, boxes, outputs), assigns control UIDs in layout order, and renders Haxe (composition, layout, control IDs, model) plus C++ (control IDs, control metadata, JUCE layout). `generate-model` renders only model/IDs/metadata, for `:generate-views false` targets such as Rack. `resolve-popups` checks and lays out the pop-up pages controls open (`POPUPS.md`). Also emits the hxcpp `.hxml`. |
 | `src/worldofcake/laylagen/rack_layout_generate.clj` | Rack panel SVG and native module layout from the Rack Layla/EDN pair. |
 | `src/worldofcake/laylagen/rack_metadata_generate.clj` | Rack control/output metadata headers. |
 | `src/worldofcake/laylagen/rack_metadata_check.clj` | `--check` pass: verifies generated Rack metadata against the module source. |
 | `src/worldofcake/laylagen/svg_text.clj` | Turns panel text into outlined SVG paths for Rack panels. |
+| `src/worldofcake/laylagen/apps.clj` | Validates the app manifests and writes the app registry `generated/apps/apps.{sh,json,cmake}` (§2a). |
 | `src/worldofcake/laylagen/icons.clj` | Icon op-list definitions, shared by the Haxe, C++ and SVG emitters. |
-| `test/worldofcake/laylagen/` | Generator tests (config resolution, generation, Rack output). |
+| `test/worldofcake/laylagen/` | Generator tests (manifests, config resolution, generation, pop-ups, Rack output); run with `clojure -M:test` in `laylagen/`. |
 | `deps.edn` | Clojure + Instaparse dependencies (development time only). |
 | `WorldOfCakeLaylagenMain.java` | JAR `Main-Class` launcher that delegates to `clojure.main -m worldofcake.laylagen.main`. |
 | `package-worldofcake-laylagen.sh` | Rebuilds the JAR from `laylagen/` source + the external Layla checkout + Maven deps. Requires `LAYLA_ROOT`. |
@@ -379,7 +407,7 @@ A build pass is two stages, driven by `generate.sh` (Linux) / `generate.ps1` (Wi
      control-metadata and JUCE-layout headers into `generated/<target>/`.
    - Rack: the OpenFL/JUCE pass runs first with model code only (because
      `rack.edn` sets `:generate-views false`); `generate.sh` then runs
-     `rack_layout_generate.clj` (panel SVG into `derivatives/vcvrack/<app>/generated/`)
+     `rack_layout_generate.clj` (panel SVG into `apps/<app>/rack/generated/`)
      and `rack_metadata_generate.clj` (layout/output headers).
 
    Generation is deterministic and idempotent; `--check` verifies the tree is up
@@ -436,7 +464,7 @@ This is why component UIDs matter: the sequencer receives a local point whose me
 
 ## 8. Reusable UI Component Model
 
-Defined in `Source/worldofcake/ui/`:
+Defined in `core/haxe/worldofcake/ui/`:
 
 - `IComponent`: common API for coordinate conversion, hit-testing, and input handlers.
 - `ComponentCommon`: shared mapping/hit-test implementation used by concrete components via composition.
@@ -449,8 +477,16 @@ Defined in `Source/worldofcake/ui/`:
 - `TextInput`: text entry control that emits `textSubmitted(uid, text)`.
 - `PianoRoll`: score/note editing surface.
 - `PanelTitle` / `PanelStatus`: static panel chrome.
+- `PanelBox` / `PanelText`: a labelled container's `:box`, and static `:text` (§6).
+- `Chrome`: the colours and drawing shared by the widgets; `IconPainter` draws the shared icons.
+- `CurveButton`: shows a curve the model owns (read through `ICurveSource.curveState(uid)`) and opens a `CurveEditor` over the panel; the editor draws a `worldofcake.curve.CurveEditorModel` laid out from its pop-up page (`POPUPS.md`) and submits curve text.
+- `IOverlayOwner`: a component that can open a pop-up over the panel. While the pop-up is open the world sends it every press first, and a press outside closes it.
+- `IDisplayWidget` with `worldofcake.DisplaySource`: input-free widgets showing data the model keeps for them (e.g. `PitchClassWheel`, from a `PitchClassProfile`), declared in EDN as display components and refreshed every frame.
 - `ControlValueViewBase`: shared base for views that repaint value controls.
 - `IValueControl`: common value-control contract implemented by value widgets.
+- `ResponsivePanelHost`: scales the design-size panel to the stage (§7).
+
+The web target has Canvas2D ports of these widgets with the same constructors in `core/web/haxe/worldofcake/web/ui/` (§12b). `core/haxe/worldofcake/visuals/` holds an experimental OpenFL-only GPU trail surface (`GpuTrailSurface`).
 
 TimeSlider uses app-local `TimeSliderTrackComponent` instances instead of the generic `Slider`, because its tracks have custom musical semantics: vertical position chooses target CC value and horizontal position chooses travel time.
 
@@ -481,10 +517,10 @@ Current app modules:
 - `zewp`: moving line agents with obstacle interactions; emits CC events based on positions.
 - `kdiagram`: graph-based cursor walkers; emits position CC and note events on node arrivals.
 - `tileland`: Truchet-tile maze cursors; emits CC/control-style streams.
-- `timeslider`: four parallel time-to-target tracks; emits CC events while sliders move.
+- `timeslider`: parallel time-to-target lanes (8 on OpenFL, JUCE and web, 4 on Rack), each with an editable curve; emits CC events while sliders move.
 - `goldenpond`: text-driven multi-part looping note sequencer with score compilation and harmonic input-note correction.
 
-Goldenpond is a full peer app, but its sequencer is derived from the external Goldenpond library, which is developed in its own project. When that upstream library changes, it is re-imported into this repository; developing the upstream library is out of scope for WorldOfCake. The reusable playback core has already been extracted into `Source/worldofcake/LoopingNotePlayer.hx` (with `SequenceNote`/`SequenceNoteEvent`/`SequenceSnapshot`), so only the app-specific part remains in `Source/goldenpond/`.
+Goldenpond is a full peer app, but its sequencer is derived from the external Goldenpond library, which is developed in its own project. When that upstream library changes, it is re-imported into this repository; developing the upstream library is out of scope for WorldOfCake. The reusable playback core has already been extracted into `core/haxe/worldofcake/LoopingNotePlayer.hx` (with `SequenceNote`/`SequenceNoteEvent`/`SequenceSnapshot`), so only the app-specific part remains in `apps/goldenpond/haxe/goldenpond/`.
 
 Each app owns:
 
@@ -499,29 +535,30 @@ Each app owns:
 
 ## 11. Native Host Boundary
 
-Native host integration lives under `bridge/`.
+Native host integration is the Haxe harnesses in `core/haxe/worldofcake/bridge/`, the shared C++ in `core/native/`, and each app's runner in `apps/<app>/native/`.
 
 Key pieces:
 
-- `bridge/haxe/worldofcake/bridge/SequencerHarness.hx`: shared harness base owning one `ISequencer` and exposing its lifecycle (time, transport, reset, pause, mute, persistence, model status) to C++.
-- `bridge/haxe/worldofcake/bridge/*Harness.hx`: per-app harnesses extending `SequencerHarness`; they construct the app model and add only app-specific calls.
-- `bridge/native/ControlThread`: background control cadence and hxcpp thread attachment.
-- `bridge/native/ControlRunnerBase.h`: shared C++ runner shell for command queues, thread lifecycle, persistence requests, command drop counters, logical-time storage, and real-time-safe copies of the model's pause/mute flags (`isModelPaused()` / `isModelMuted()`).
-- `bridge/native/NoteOutputScheduler.h`: the one audio-thread note output object every host adapter uses (Rack and JUCE). It delivers model events on the host clock in timestamp order, emits late events immediately, never drops a note-off, tracks sounding notes (Rack gates are derived from it), and offers `releaseAll()` for host discontinuities the model cannot see (play/stop, seeks, `prepareToPlay`). Adapters do not flush notes on pause/mute/reset; the model does.
-- `bridge/native/HarnessControlRunner.h`: template layer owning the harness pointer; it applies lifecycle commands for every app and refreshes the pause/mute flags after each command drain. Concrete runners implement only `applyAppCommand`.
-- `bridge/native/SpscRingBuffer.h`: bounded single-producer/single-consumer queues.
-- `bridge/native/StatePersistence.h`: native persistence request/response transport (header-only).
-- `bridge/native/WorldOfCakeBridgeTypes.h`: POD command/snapshot/event types shared across runners and hosts.
-- `bridge/native/HaxeRuntimeBoot.h`: boots the hxcpp library exactly once and releases the loader thread's top-of-stack registration (required for Rack's plugin-loading thread).
-- `bridge/native/WorldOfCakeOutputMapping.h`: shared normalized↔MIDI↔CV conversion helpers used by native hosts.
+- `core/haxe/worldofcake/bridge/SequencerHarness.hx`: shared harness base owning one `ISequencer` and exposing its lifecycle (time, transport, reset, pause, mute, persistence, model status) to C++.
+- `core/haxe/worldofcake/bridge/<App>Harness.hx`: per-app harnesses extending `SequencerHarness`; they construct the app model and add only app-specific calls. (They are due to move to `apps/<app>/haxe/` with a package rename; see `CODEBASE_LAYOUT.md`.)
+- `apps/<app>/native/<App>ControlRunner.{h,cpp}`: the app's runner (harness creation, app command dispatch, snapshot capture, event draining), with its snapshot types in `<App>BridgeTypes.h` and the names its native code uses for generated control IDs in `<App>ControlIds.h`.
+- `core/native/ControlThread`: background control cadence and hxcpp thread attachment.
+- `core/native/ControlRunnerBase.h`: shared C++ runner shell for command queues, thread lifecycle, persistence requests, command drop counters, logical-time storage, and real-time-safe copies of the model's pause/mute flags (`isModelPaused()` / `isModelMuted()`).
+- `core/native/NoteOutputScheduler.h`: the one audio-thread note output object every host adapter uses (Rack and JUCE). It delivers model events on the host clock in timestamp order, emits late events immediately, never drops a note-off, tracks sounding notes (Rack gates are derived from it), and offers `releaseAll()` for host discontinuities the model cannot see (play/stop, seeks, `prepareToPlay`). Adapters do not flush notes on pause/mute/reset; the model does.
+- `core/native/HarnessControlRunner.h`: template layer owning the harness pointer; it applies lifecycle commands for every app and refreshes the pause/mute flags after each command drain. Concrete runners implement only `applyAppCommand`.
+- `core/native/SpscRingBuffer.h`: bounded single-producer/single-consumer queues.
+- `core/native/StatePersistence.h`: native persistence request/response transport (header-only).
+- `core/native/WorldOfCakeBridgeTypes.h`: POD command/snapshot/event types shared across runners and hosts.
+- `core/native/HaxeRuntimeBoot.h`: boots the hxcpp library exactly once and releases the loader thread's top-of-stack registration (required for Rack's plugin-loading thread).
+- `core/native/WorldOfCakeOutputMapping.h`: shared normalized↔MIDI↔CV conversion helpers used by native hosts.
 
-The generated C++ under `generated/<target>/native/worldofcake/generated/` (control IDs, control metadata, Rack layout/outputs, and JUCE layout) is produced from the Layla/EDN sources, not from the Haxe codebase; see §6. The maintained C++ lives directly under `bridge/native/` plus the C++ unit tests in `bridge/native/tests/`.
+The generated C++ under `generated/<target>/native/worldofcake/generated/` (control IDs, control metadata, Rack layout/outputs, and JUCE layout) is produced from the Layla/EDN sources, not from the Haxe codebase; see §6. The maintained C++ lives in `core/native/` and `apps/<app>/native/`; its unit tests are `core/test/native/*_test.cpp` and `apps/<app>/test/native/*_test.cpp`.
 
 The real-time host/audio side must not call into Haxe, allocate through Haxe, render, or take a Haxe/UI mutex. Native runners advance Haxe on the control side and publish prepared native events/snapshots for host consumption.
 
 ### Thread and queue contract
 
-Each [`ControlRunnerBase`](bridge/native/ControlRunnerBase.h) owns one [`ControlThread`](bridge/native/ControlThread.h) and two bounded [`SpscRingBuffer<ControlCommand, 64>`](bridge/native/SpscRingBuffer.h) queues:
+Each [`ControlRunnerBase`](../core/native/ControlRunnerBase.h) owns one [`ControlThread`](../core/native/ControlThread.h) and two bounded [`SpscRingBuffer<ControlCommand, 64>`](../core/native/SpscRingBuffer.h) queues:
 
 ```text
 JUCE editor / Rack UI  ──GUI queue──┐
@@ -531,44 +568,45 @@ control thread -> prepared-event queue / native visual snapshot
                                     └─> host audio/UI consumers
 ```
 
-- The GUI/editor and host/audio sides are the producers for their respective command queues; the control thread is the sole consumer. The shared command/event structures are defined in [`WorldOfCakeBridgeTypes.h`](bridge/native/WorldOfCakeBridgeTypes.h).
+- The GUI/editor and host/audio sides are the producers for their respective command queues; the control thread is the sole consumer. The shared command/event structures are defined in [`WorldOfCakeBridgeTypes.h`](../core/native/WorldOfCakeBridgeTypes.h).
 - Host commands are drained before GUI commands on each control tick, so transport, MIDI, CV, and reset commands get priority over UI gestures.
 - Commands are fixed-size POD values. Text submission uses the fixed 256-byte buffer in `ControlCommand`; pointers, Haxe objects, STL containers, and UI objects must never cross an SPSC queue.
 - Lifecycle commands (`CommandKind::setPaused`, `setMuted`, `reset`, built with `pauseCommand()` / `muteCommand()` / `resetCommand()`) need no app control ID; hosts use them for every app. Other commands carry app-local control UIDs.
 - Adapters never keep their own pause/mute state. Editors display the snapshot's `paused` / `muted` and request the opposite; audio threads read `isModelPaused()` / `isModelMuted()`. A host widget whose value the host itself persists (a Rack latch param) only forwards user changes and is restored from the model on patch load.
 - A full queue drops the command and increments its separate drop counter. High-water marks are recorded for diagnostics; queues are not resized or dynamically allocated from the real-time path.
-- Musical events are drained from Haxe by the control thread into prepared native event queues. The audio thread only pops POD `PreparedEvent` values and schedules/outputs them; see the per-app runners such as [`GbloinkControlRunner.cpp`](bridge/native/GbloinkControlRunner.cpp) and [`GoldenpondControlRunner.cpp`](bridge/native/GoldenpondControlRunner.cpp).
+- Musical events are drained from Haxe by the control thread into prepared native event queues. The audio thread only pops POD `PreparedEvent` values and schedules/outputs them; see the per-app runners such as [`GbloinkControlRunner.cpp`](../apps/gbloink/native/GbloinkControlRunner.cpp) and [`GoldenpondControlRunner.cpp`](../apps/goldenpond/native/GoldenpondControlRunner.cpp).
 - Visual snapshots are published as native immutable-by-convention snapshots. UI code copies/reads the latest snapshot and never enters Haxe.
 - Host transport time, epoch, running state, and BPM are latest-value atomics/mailboxes, not command queues. Publishing a host time enables the runner’s authoritative-clock mode; omitting it leaves the runner in its adapter default (Rack Goldenpond currently free-runs).
-- Persistence export/import is request/response transport through [`StatePersistence`](bridge/native/StatePersistence.h); serialization and Haxe model replacement occur on the control thread, never in the audio callback.
-- [`ControlThread.cpp`](bridge/native/ControlThread.cpp) attaches the worker to hxcpp, runs setup/model creation, ticks at the configured cadence, performs teardown, and joins before runner destruction. Native module destructors must stop the runner before releasing their harness or queues.
+- Persistence export/import is request/response transport through [`StatePersistence`](../core/native/StatePersistence.h); serialization and Haxe model replacement occur on the control thread, never in the audio callback.
+- [`ControlThread.cpp`](../core/native/ControlThread.cpp) attaches the worker to hxcpp, runs setup/model creation, ticks at the configured cadence, performs teardown, and joins before runner destruction. Native module destructors must stop the runner before releasing their harness or queues.
 
-Representative host consumers are [`Gbloink.cpp`](derivatives/vcvrack/gbloink/src/Gbloink.cpp) for Rack and [`PluginProcessor.cpp`](derivatives/juce/gbloink/PluginProcessor.cpp) for JUCE/VST. Their audio/process callbacks consume native events and publish latest-value transport state; they do not call Haxe directly.
+Representative host consumers are [`Gbloink.cpp`](../apps/gbloink/rack/src/Gbloink.cpp) for Rack and [`PluginProcessor.cpp`](../apps/gbloink/juce/PluginProcessor.cpp) for JUCE/VST. Their audio/process callbacks consume native events and publish latest-value transport state; they do not call Haxe directly.
 
-All six current apps have Rack-facing native runners using the shared runner pattern. App-specific code remains responsible for harness creation, app command dispatch, snapshot capture/publication, event draining, and any app-specific diagnostics.
+Every app has a native runner using the shared runner pattern. App-specific code remains responsible for harness creation, app command dispatch, snapshot capture/publication, event draining, and any app-specific diagnostics.
 
 ---
 
 ## 12. Rack Target
 
-The Rack target lives in `derivatives/vcvrack/`.
+The Rack target's shared parts live in `core/rack/`; each module lives in `apps/<app>/rack/`.
 
 Current shape:
 
-- each module has a small Rack C++ shell under `derivatives/vcvrack/<module>/src/` (some add an app-specific `*Persistence.cpp` such as `KDiagramPersistence.cpp`).
-- shared Rack helpers live under `derivatives/vcvrack/common/`.
-- `derivatives/vcvrack/common/plugin.mk` owns shared build rules.
-- `derivatives/vcvrack/common/WocRackTiming.hpp` owns the current Rack control/logical timing policy.
-- `derivatives/vcvrack/common/WocRackTransport.hpp` owns button edge helpers and turns pause/mute latches and the reset button into lifecycle commands.
-- `derivatives/vcvrack/common/WocRackParamSync.hpp` owns repeated Rack-param-to-WoC-control mirroring helpers.
-- `derivatives/vcvrack/common/WocRackStateJson.hpp` owns Rack↔JSON persistence wrapping for the app-owned state JSON.
-- `derivatives/vcvrack/common/WocRackVoltage.hpp` owns MIDI↔CV/gate conversion on top of `WorldOfCakeOutputMapping.h`.
+- each module has a small Rack C++ shell under `apps/<app>/rack/src/`, with a declarative `Makefile` that sets `WOC_MODULE` and `WOC_RUNNER_CPP` and includes `core/rack/common/plugin.mk` (some add an app-specific `*Persistence.cpp` such as `KDiagramPersistence.cpp`).
+- shared Rack helpers live under `core/rack/common/`.
+- `core/rack/common/plugin.mk` owns shared build rules.
+- `core/rack/common/WocRackTiming.hpp` owns the current Rack control/logical timing policy.
+- `core/rack/common/WocRackTransport.hpp` owns button edge helpers and turns pause/mute latches and the reset button into lifecycle commands.
+- `core/rack/common/WocRackParamSync.hpp` owns repeated Rack-param-to-WoC-control mirroring helpers.
+- `core/rack/common/WocRackStateJson.hpp` owns Rack↔JSON persistence wrapping for the app-owned state JSON.
+- `core/rack/common/WocRackVoltage.hpp` owns MIDI↔CV/gate conversion on top of `WorldOfCakeOutputMapping.h`.
+- `core/rack/common/WocRackCurveMenu.hpp` presents a curve editor pop-up as a Rack context menu (the `:menu` presentation, `POPUPS.md`).
 - `generated/<target>/haxe/generated/<app>/<App>ControlIdsGenerated.hx` contains generated Haxe control IDs and generated OpenFL redraw-control UID lists for redrawable controls such as sliders, semantic selects, and knobs. Views use those lists, while app-specific draw dispatch remains handwritten.
-- `generated/<target>/native/worldofcake/generated/<app>/<App>ControlIdsGenerated.h` contains generated C++ control IDs for Layla/EDN components, including buttons, toggles, knobs, sliders, selectors, play areas, and TimeSlider tracks. `bridge/native/WorldOfCakeControlIds.h` is now a compatibility/helper header that aliases generated names and provides grouping helpers such as `speedUid()` / `trackUid()`.
+- `generated/<target>/native/worldofcake/generated/<app>/<App>ControlIdsGenerated.h` contains generated C++ control IDs for Layla/EDN components, including buttons, toggles, knobs, sliders, selectors, play areas, and TimeSlider tracks. Each app's `apps/<app>/native/<App>ControlIds.h` includes them and adds the names and grouping helpers its native code uses; there is no cross-app control-ID header.
 - generated hxcpp output, Rack object files, module binaries, and package output are written under `build/vcvrack/<module>/<platform>/`.
-- `derivatives/vcvrack/install_linux_local.sh` builds and installs Linux modules into the local Rack plugin folder.
+- `core/rack/install_linux_local.sh` builds and installs Linux modules into the local Rack plugin folder.
 
-- panel artwork is the generated `derivatives/vcvrack/<module>/generated/<Slug>.svg`; module C++ takes positions from `<App>RackLayoutGenerated.h`. Static panel text is flattened to SVG paths by the generator (decided; see `WRITING_WOC_APPS.md` §9.3), never drawn in module C++.
+- panel artwork is the generated `apps/<app>/rack/generated/<Slug>.svg`; module C++ takes positions from `<App>RackLayoutGenerated.h`. Static panel text is flattened to SVG paths by the generator (decided; see `WRITING_WOC_APPS.md` §9.3), never drawn in module C++.
 
 Rack uses the native runner boundary, not the obsolete direct-Haxe `*RackApi` approach. Audio processing consumes native snapshots/events produced by the control runner.
 
@@ -578,34 +616,51 @@ Windows and Linux builds use the same module Makefiles with platform-specific Ra
 
 ## 12a. JUCE/VST3 Target
 
-The JUCE target lives in `derivatives/juce/` and currently produces Gbloink, TimeSliders, and Goldenpond VST3/standalone targets. Its architecture mirrors Rack at the native boundary:
+The JUCE target's shared parts live in `core/juce/` (`CMakeLists.txt`, `build-windows.ps1`, `common/`); each plugin lives in `apps/<app>/juce/` and is added by its `plugin.cmake`. It produces VST3 and standalone builds of Gbloink, Goldenpond, K-Diagram, TimeSliders and Zewp (TileLand has no JUCE target). Builds are Windows-only for now. Its architecture mirrors Rack at the native boundary:
 
 - the Haxe app model remains authoritative for sequencing, controls, state, and event semantics;
-- `bridge/haxe/*Harness.hx` owns the model instance on the control thread;
-- `bridge/native/*ControlRunner` advances Haxe away from the audio thread and publishes prepared MIDI/events plus immutable visual snapshots;
+- the app's harness (`core/haxe/worldofcake/bridge/<App>Harness.hx`) owns the model instance on the control thread;
+- the app's runner (`apps/<app>/native/<App>ControlRunner`) advances Haxe away from the audio thread and publishes prepared MIDI/events plus immutable visual snapshots;
 - JUCE processors consume native events in `processBlock`, while JUCE editors render generated layout metadata and use host-native widgets only as the platform presentation layer;
 - generated control metadata supplies semantic ranges, choices, labels, units, and defaults; JUCE must not maintain a second hand-written semantic table;
 - coordinate conversion uses the shared WorldOfCake/native coordinate mapper, with only JUCE component/window conversion at the edge;
-- generated JUCE panel geometry lives in `generated/juce/native/worldofcake/generated/juce/<app>/LayoutGenerated.h` (Layla/EDN-derived, not Haxe-derived); shared JUCE helpers (`WocJuceCoordinateMapper.h`, `WocJuceEditorSupport.h`) live in `derivatives/juce/common/`; note output uses the host-neutral `NoteOutputScheduler` (§11).
+- generated JUCE panel geometry lives in `generated/juce/native/worldofcake/generated/juce/<app>/LayoutGenerated.h` (Layla/EDN-derived, not Haxe-derived); shared JUCE helpers live in `core/juce/common/`: `WocJuceCoordinateMapper.h`, `WocJuceEditorSupport.h` (styling and layout to match OpenFL), `WocJuceControlOutputs.h` (control outputs as host parameters) and `WocJuceCurveWidgets.h` (curve buttons and the curve editor callout, laid out from its pop-up page); note output uses the host-neutral `NoteOutputScheduler` (§11).
 
 VST transport policy is adapter-owned. Gbloink and K-Diagram are free-running models gated by DAW play/stop; Goldenpond follows DAW transport position/BPM; TimeSliders remain gesture-driven unless a future policy explicitly opts them into transport. Mute suppresses emitted musical events; pause stops model advancement; transport stop is a separate host gate.
 
 ---
 
+## 12b. Web Target
+
+The `web` target builds plain-JavaScript panels (used by the website previews and the Strudel
+integration in `for-distribution/strudel/`). `APP_TARGETS.md` §8a has the details.
+
+- `apps/<app>/web.edn` extends `openfl`, so the web panel is the OpenFL panel; it swaps in the
+  Canvas2D widgets (`core/web/haxe/worldofcake/web/ui/`) and the app's web view.
+- `apps/<app>/web/haxe/<app>/web/<App>Web.hx` extends the app's harness and exposes events,
+  control outputs and a plain-data snapshot to JavaScript; `<App>WebView.hx` draws the play area
+  from that snapshot.
+- `WoC.Panel` (`core/web/haxe/worldofcake/web/WebPanel.hx`) hosts a panel in a canvas.
+- `core/web/build-web.sh` generates the web tree, compiles `build/web/woc.js` and runs the Node
+  smoke test; `core/web/play.html` shows the panels live.
+- Apps with a web target are those whose manifest lists `:web` (Gbloink, K-Diagram, TimeSlider).
+
 ## 13. Build and Verification
 
 Common checks:
 
-- OpenFL app build: `lime build derivatives/openfl/project-<app>.xml neko`.
-- Headless Haxe tests: `haxe hxml/tests/test-<app>-headless.hxml`.
-- Native Haxe tests: `haxe hxml/tests/test-<app>-native.hxml` where present.
-- Native C++ unit tests: `bridge/native/tests/WorldOfCakeCoordinates_test.cpp` and `WorldOfCakeControlMetadata_test.cpp`.
-- Native harness/stress tests: `test/native/GbloinkHarness.cpp` and `test/native/GoldenpondRackStress.cpp` (see `test/native/GOLDENPOND_RACK_STRESS.md`).
-- Rack all-modules build: `./derivatives/vcvrack/build_all.sh`.
-- Linux local Rack install: `./derivatives/vcvrack/install_linux_local.sh`.
-- Windows Rack all-modules clean build/install: `powershell -NoProfile -ExecutionPolicy Bypass -File .\derivatives\vcvrack\build-all-rack-windows.ps1 -Clean -Install`.
-- Windows per-module Rack build/install: `powershell -NoProfile -ExecutionPolicy Bypass -File .\derivatives\vcvrack\build-rack-windows.ps1 -Module <gbloink|goldenpond|kdiagram|tileland|timeslider|zewp> -Clean -Install`.
-- Windows JUCE/VST build: `powershell -NoProfile -ExecutionPolicy Bypass -File .\derivatives\juce\build-windows.ps1 -Plugin <Gbloink|Goldenpond|TimeSliders|KDiagram|Zewp> -Target <target>`; VST3 artifacts are under `build/juce/cmake-vs2022/<target>_artefacts/Release/VST3/`.
+- Everything on Linux: `./rebuild_all_linux.sh` (Windows: `rebuild_all_windows.ps1`).
+- OpenFL app build: `lime build apps/<app>/openfl/project.xml neko`, or build and run with `./runapp <app>`.
+- Cross-app Haxe tests: `haxe core/test/<suite>.hxml`; an app's: `haxe apps/<app>/test/test-<app>-headless.hxml` (and `-native.hxml` where present).
+- Native C++ unit tests: `core/test/native/*_test.cpp` (coordinates, output mapping, note scheduler) and `apps/<app>/test/native/*ControlMetadata_test.cpp`.
+- Native harness/stress tests: `apps/gbloink/test/native/GbloinkHarness.cpp` and `apps/goldenpond/test/native/GoldenpondRackStress.cpp` (see `apps/goldenpond/test/native/GOLDENPOND_RACK_STRESS.md`).
+- Web bundle and smoke test: `core/web/build-web.sh`.
+- Generator tests: `clojure -M:test` in `laylagen/`.
+- Rack all-modules build: `core/rack/build_all.sh`.
+- Linux local Rack install: `core/rack/install_linux_local.sh`.
+- Windows Rack all-modules clean build/install: `powershell -NoProfile -ExecutionPolicy Bypass -File .\core\rack\build-all-rack-windows.ps1 -Clean -Install`.
+- Windows per-module Rack build/install: `powershell -NoProfile -ExecutionPolicy Bypass -File .\core\rack\build-rack-windows.ps1 -Module <gbloink|goldenpond|kdiagram|tileland|timeslider|zewp> -Clean -Install`.
+- Windows JUCE/VST build: `powershell -NoProfile -ExecutionPolicy Bypass -File .\core\juce\build-windows.ps1 -Plugin <Gbloink|Goldenpond|TimeSliders|KDiagram|Zewp> -Target <target>`; VST3 artifacts are under `build/juce/cmake-vs2022/<target>_artefacts/Release/VST3/`.
 - VST3 installation is host-independent: copy the resulting `.vst3` bundle to `C:\Program Files\Common Files\VST3` (or another scanned VST3 directory), then rescan the host. Preserve older bundles under distinct names only when historical comparison is intentional.
 
 Avoid running multiple `lime build ... neko` commands in parallel. Lime can collide on shared generated output such as `ApplicationMain.n`; rerun the failed app alone if that happens.
@@ -617,7 +672,7 @@ Avoid running multiple `lime build ... neko` commands in parallel. Lime can coll
 Current constraints:
 
 - OpenFL is the reference UI implementation, but Rack needs target-specific panel variants.
-- JUCE/VST3 integration is implemented under `derivatives/juce` for Gbloink, TimeSliders, and Goldenpond. VST editors must consume generated canonical OpenFL layout metadata and reuse the shared native bridge and coordinate mapper; JUCE-specific code is limited to host widgets, drawing, and MIDI/audio integration.
+- JUCE/VST3 integration is implemented (`core/juce/`, `apps/<app>/juce/`) for Gbloink, Goldenpond, K-Diagram, TimeSliders and Zewp, and builds on Windows only. VST editors must consume generated canonical OpenFL layout metadata and reuse the shared native bridge and coordinate mapper; JUCE-specific code is limited to host widgets, drawing, and MIDI/audio integration.
 - Windows Rack builds need verification on Windows/MSYS2 after Linux-side changes.
 - Resize currently replaces world mappers, but existing component instances may retain the mapper they were constructed with. This deserves a focused pass before relying heavily on dynamic resize behavior.
 - Output semantics differ by host: MIDI/MIDI-CC are the base assumption, while Rack exposes gates/CV whose musical meaning is user-patched.
@@ -644,10 +699,11 @@ Open design questions:
 
 Treat WorldOfCake as:
 
-- a Haxe sequencer/control framework (`Source/worldofcake`),
-- an OpenFL reference UI layer (`Source/worldofcake/ui` plus app views/worlds),
-- a native bridge layer for real-time hosts (`bridge/`),
-- target-specific derivative shells (`derivatives/vcvrack`, `derivatives/juce`),
+- a Haxe sequencer/control framework (`core/haxe/worldofcake`),
+- an OpenFL reference UI layer (`core/haxe/worldofcake/ui` plus app views/worlds),
+- a native bridge layer for real-time hosts (`core/native/`, the harnesses in `core/haxe/worldofcake/bridge/`, each app's `apps/<app>/native/`),
+- shared target infrastructure (`core/rack/`, `core/juce/`, `core/web/`) and per-app target shells (`apps/<app>/rack/`, `apps/<app>/juce/`, `apps/<app>/web/`),
+- an EDN/Layla generator (`laylagen/`) that writes everything the two descriptions determine,
 - and a set of independent musical experiments sharing the same lifecycle contracts.
 
 The framework should remove host, timing, persistence, coordinate, and lifecycle boilerplate. It should not merge away the distinct musical identities of Gbloink, Zewp, KDiagram, TileLand, TimeSlider, or Goldenpond (whose sequencer is derived from the external Goldenpond library and re-imported when that library changes).
